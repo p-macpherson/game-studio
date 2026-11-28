@@ -4800,3 +4800,41 @@ a.button.primary {
 	font-size: 12px;
 	white-space: pre-wrap;
 }
+
+/* Find in a view (FindBar): sticks to the top right of the scrolling box, taking no room in the flow. */
+.find-anchor {
+	position: sticky;
+	top: 8px;
+	height: 0;
+	z-index: 20;
+	display: flex;
+	justify-content: flex-end;
+	padding-right: 12px;
+}
+.find-bar {
+	gap: 4px;
+	padding: 4px 6px;
+	background: var(--panel);
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	box-shadow: 0 4px 14px color-mix(in srgb, black 30%, transparent);
+	height: fit-content;
+}
+.find-bar input {
+	width: 200px;
+}
+.find-count {
+	min-width: 64px;
+	text-align: center;
+}
+.find-count.none {
+	color: var(--red);
+}
+::highlight(find) {
+	background-color: color-mix(in srgb, var(--accent) 35%, transparent);
+	color: inherit;
+}
+::highlight(find-current) {
+	background-color: var(--accent);
+	color: var(--on-accent);
+}

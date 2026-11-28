@@ -6,6 +6,7 @@ import { DOC_STATUSES, type DocStatus, STATUS_LABEL, missingDocs, parseDoc, setD
 import type { AssetSummary, ModuleInfo } from "../../shared/modules";
 import { useStudio } from "../../renderer/store";
 import { AssetBrowser, type AssetContentProps } from "../../renderer/views/AssetBrowser";
+import { FindBar } from "../../renderer/views/FindBar";
 import { Markdown } from "../../renderer/views/Markdown";
 import { runInWorktree } from "../../renderer/workspace";
 
@@ -119,6 +120,7 @@ function DocContent({
 	const showError = useStudio((s) => s.showError);
 	const picker = useRef<HTMLInputElement>(null);
 	const source = useRef<HTMLTextAreaElement>(null);
+	const docText = useRef<HTMLDivElement>(null);
 	const imageSrc = useCallback((src: string) => studioFile(checkout, resolveLink(asset.path, src)), [checkout, asset.path]);
 	/** Adds reference images (an undo step in the worktree); appended to the References section, or returned to insert. */
 	const addImages = async (files: File[], insert: boolean, caption = ""): Promise<string[]> => {
@@ -194,6 +196,7 @@ function DocContent({
 	}
 	return (
 		<div className="doc-view">
+			<FindBar root={docText} testId="doc-find" />
 			{missing.length > 0 && (
 				<div className="doc-banner row" data-testid="docs-missing">
 					<span className="grow">
@@ -263,14 +266,16 @@ function DocContent({
 					<button onClick={() => setPending(null)}>Cancel</button>
 				</div>
 			)}
-			<Markdown
-				text={body}
-				imageSrc={imageSrc}
-				onLink={(href) => {
-					const target = resolveLink(asset.path, href);
-					if (assets.some((d) => d.path === target)) showAsset({ path: target });
-				}}
-			/>
+			<div ref={docText}>
+				<Markdown
+					text={body}
+					imageSrc={imageSrc}
+					onLink={(href) => {
+						const target = resolveLink(asset.path, href);
+						if (assets.some((d) => d.path === target)) showAsset({ path: target });
+					}}
+				/>
+			</div>
 		</div>
 	);
 }

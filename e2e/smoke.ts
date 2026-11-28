@@ -236,6 +236,22 @@ try {
 	await page.locator(".session-detail .status-idle").waitFor();
 	await step("05-resumed", page);
 
+	// Ctrl+F finds in the open session: every match highlighted, Enter steps to the next, Escape closes.
+	await page.keyboard.press("Control+f");
+	await page.getByTestId("find-input").fill("NOTE");
+	const chatCount = page.getByTestId("find-count");
+	await chatCount.filter({ hasText: /^1 of \d+$/ }).waitFor();
+	const chatMatches = Number((await chatCount.textContent())!.split(" of ")[1]);
+	if (chatMatches < 2) throw new Error(`expected both notes found in the chat, got ${chatMatches}`);
+	await page.getByTestId("find-input").press("Enter");
+	await chatCount.filter({ hasText: `2 of ${chatMatches}` }).waitFor();
+	const lit = await page.evaluate(() => [CSS.highlights.get("find")?.size ?? 0, CSS.highlights.get("find-current")?.size ?? 0]);
+	if (lit[0] !== chatMatches - 1 || lit[1] !== 1) throw new Error(`highlights don't match the count: ${lit} for ${chatMatches}`);
+	await step("05b-find-in-session", page);
+	await page.getByTestId("find-input").press("Escape");
+	await page.getByTestId("find").waitFor({ state: "detached" });
+	if (await page.evaluate(() => CSS.highlights.has("find"))) throw new Error("closing find left the highlights");
+
 	// Design Docs: the standard docs are listed (the brief first), each not established yet.
 	await page.getByRole("button", { name: "Design Docs" }).click();
 	const docs = page.getByTestId("asset-item");
@@ -244,6 +260,14 @@ try {
 	if (!(await docs.first().textContent())?.includes("Game Brief")) throw new Error("the game brief isn't the first doc listed");
 	await page.getByTestId("doc-banner").filter({ hasText: "Not decided yet" }).waitFor();
 	await step("08-design-docs", page);
+	await page.keyboard.press("Control+f");
+	await page.getByTestId("doc-find-input").fill("game brief");
+	await page.getByTestId("doc-find-count").filter({ hasText: /^1 of \d+$/ }).waitFor();
+	await page.getByTestId("doc-find-input").fill("zzqx");
+	await page.getByTestId("doc-find-count").filter({ hasText: "No matches" }).waitFor();
+	await page.getByTestId("doc-find-input").fill("game brief");
+	await step("08b-find-in-doc", page);
+	await page.getByTestId("doc-find-close").click();
 
 	// "New doc" starts a Game Designer session in a new worktree, which the sidebar selects; its new doc shows there.
 	await selectMain(page); // resuming selected the resumed session's worktree

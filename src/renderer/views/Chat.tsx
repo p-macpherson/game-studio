@@ -10,6 +10,7 @@ import { RETRY_NOTE, describeModelError, retryLine } from "../../shared/model-er
 import type { SessionAssets } from "../../shared/session-assets";
 import { chatImagePath } from "../../shared/chat-images";
 import { studioFile } from "../api";
+import { FindBar } from "./FindBar";
 import { type Chip, Markdown } from "./Markdown";
 import { AssetStrip, openCard, useChipPreview, useChips } from "./SessionAssets";
 
@@ -184,6 +185,7 @@ const Reply = memo(function Reply({ m, links }: { m: ChatMessage; links: Links }
  */
 function Following({ version, own, testId, children }: { version: unknown; own: number; testId: string; children: React.ReactNode }) {
 	const pane = useRef<HTMLDivElement>(null);
+	const content = useRef<HTMLDivElement>(null);
 	const following = useRef(true);
 	const [away, setAway] = useState(false);
 	const toEnd = () => {
@@ -208,7 +210,8 @@ function Following({ version, own, testId, children }: { version: unknown; own: 
 	return (
 		<div className="chat-pane">
 			<div className="chat-scroll" ref={pane} onScroll={onScroll} data-testid={`${testId}-scroll`}>
-				<div className="chat" data-testid={testId}>
+				<FindBar root={content} />
+				<div className="chat" ref={content} data-testid={testId}>
 					{children}
 				</div>
 			</div>
