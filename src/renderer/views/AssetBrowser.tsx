@@ -211,10 +211,10 @@ export function AssetBrowser(props: AssetBrowserProps) {
 	const relOf = (path: string, folder: boolean) => {
 		const rel = path.slice(rootOf(path).length + 1);
 		if (folder) return rel;
-		return manifest ? rel.slice(0, -manifest.length) : lone ? rel.slice(0, -lone.length) : rel;
+		return manifest ? rel.slice(0, -manifest.length) : lone && rel.endsWith(lone) ? rel.slice(0, -lone.length) : rel;
 	};
 	const editable = (n: TreeNode) => relOf(pathOf(n), n.kind === "folder");
-	const targetOf = (n: TreeNode, rel: string) => `${rootOf(pathOf(n))}/${rel}${n.kind === "folder" ? "" : manifest ?? lone}`;
+	const targetOf = (n: TreeNode, rel: string) => `${rootOf(pathOf(n))}/${rel}${n.kind === "folder" ? "" : (manifest ?? (n.asset.path.endsWith(lone) ? lone : ""))}`;
 	const movable = (n: TreeNode) => (n.kind === "folder" ? !module.roots.includes(n.key) : n.asset.change !== "deleted");
 	const move = async (n: TreeNode, rel: string) => {
 		setMoving(null);

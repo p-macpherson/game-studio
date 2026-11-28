@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { artName, dragEdit, screenName, summarizeUi } from "./info";
+import { artName, artPicture, dragEdit, isStudioArt, screenName, summarizeUi } from "./info";
 
 describe("the UI section", () => {
 	it("turns a drag into the offset edit that moves the element with the pointer, whatever its anchor", () => {
@@ -16,6 +16,12 @@ describe("the UI section", () => {
 	it("names screens and art from their paths, and summarises each", () => {
 		expect(screenName("assets/ui/menus/title.json")).toBe("menus/title");
 		expect(artName("assets/ui/art/icons/coin/coin.json")).toBe("icons/coin");
+		// Art the game's own tools laid out: named by its file, its picture beside it.
+		expect(isStudioArt("assets/ui/art/frames/button.json")).toBe(false);
+		expect(artName("assets/ui/art/frames/button.json")).toBe("frames/button");
+		expect(artName("assets/ui/art/icons/hud/bolt.png")).toBe("icons/hud/bolt");
+		expect(artPicture("assets/ui/art/frames/button.json")).toBe("assets/ui/art/frames/button.png");
+		expect(summarizeUi(JSON.stringify({ slice: [28, 28, 28, 28] }), "assets/ui/art/frames/button.json")).toEqual({ title: "frames/button", excerpt: "frame · slice 28, 28, 28, 28" });
 		expect(summarizeUi(JSON.stringify({ pauses: true, elements: [{ id: "t", type: "text", text: "Gold: {gold}" }, { id: "b", type: "button", action: "resume" }] }), "assets/ui/pause.json")).toEqual({
 			title: "pause",
 			excerpt: "2 elements · pauses · shows gold · actions resume",

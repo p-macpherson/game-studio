@@ -112,4 +112,27 @@ describe("Images", () => {
 		expect(service.search("images", "concept/troll").length).toBe(1);
 		expect(service.read("assets/images/concept/troll.png")).toBe("");
 	});
+
+	it("in the UI section: the game's own art is listed by its files, the studio's by its folder", async () => {
+		const cwd = tempDir();
+		const put = (path: string, data: string | Buffer) => {
+			mkdirSync(join(cwd, path, ".."), { recursive: true });
+			writeFileSync(join(cwd, path), data);
+		};
+		put("assets/ui/art/coin/coin.json", JSON.stringify({ kind: "icon", source: "candidates/coin-1.png" }));
+		put("assets/ui/art/coin/coin.png", PNG);
+		put("assets/ui/art/coin/candidates/coin-1.png", PNG);
+		put("assets/ui/art/frames/button.json", JSON.stringify({ slice: [28, 28, 28, 28] }));
+		put("assets/ui/art/frames/button.png", PNG);
+		put("assets/ui/art/icons/hud/bolt.png", PNG);
+		const service = new AssetService(() => cwd, { worktreeChangedFiles: async () => [] } as unknown as SessionService);
+		const listed = await service.list("ui");
+		expect(listed.map((a) => [a.path, a.excerpt.split(" · ")[0]])).toEqual([
+			["assets/ui/art/coin/coin.json", "icon"],
+			["assets/ui/art/frames/button.json", "frame"],
+			["assets/ui/art/icons/hud/bolt.png", expect.stringMatching(/PNG/)],
+		]);
+		expect(service.read("assets/ui/art/icons/hud/bolt.png")).toBe("");
+		expect(service.search("ui", "hud/bolt").map((h) => h.path)).toEqual(["assets/ui/art/icons/hud/bolt.png"]);
+	});
 });

@@ -2,7 +2,7 @@
 // studio), and what that worktree changed.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
-import { type AssetSearchHit, type AssetSummary, type ModuleInfo, type MoveResult, moduleOwns } from "../shared/modules";
+import { type AssetSearchHit, type AssetSummary, isImageFile, type ModuleInfo, type MoveResult, moduleOwns } from "../shared/modules";
 import { designDocs, summarizeMarkdown } from "../modules/design-docs/info";
 import { gameCode, summarizeCode } from "../modules/game-code/info";
 import { models3d, summarizeModel } from "../modules/3d-models/info";
@@ -15,7 +15,8 @@ import { effects, summarizeEffect } from "../modules/effects/info";
 import { shaders, summarizeShader } from "../modules/shaders/info";
 import { scenarios, summarizeScenario } from "../modules/scenarios/info";
 import { summarizeUi, ui } from "../modules/ui/info";
-import { images, summarizeImage } from "../modules/images/info";
+import { imageTitle, images, summarizeImage } from "../modules/images/info";
+import { describeImage, imageInfo } from "../shared/images";
 import type { AssetLinks } from "../shared/asset-links";
 import { assetLinks } from "./asset-links";
 import { moveAsset } from "./asset-move";
@@ -30,9 +31,13 @@ export interface ModuleBackend {
 	summarizeBytes?(bytes: Buffer, path: string): Summary;
 }
 
-const isBinary = (m: ModuleBackend) => !!m.summarizeBytes;
+const isBinary = (m: ModuleBackend, path: string) => !!m.summarizeBytes || isImageFile(m.info, path);
 
 function summaryOf(m: ModuleBackend, full: string, path: string): Summary {
+	if (isImageFile(m.info, path)) {
+		const bytes = readFileSync(full);
+		return { title: imageTitle(path), excerpt: describeImage(imageInfo(bytes), bytes.length) };
+	}
 	if (m.summarizeBytes) return m.summarizeBytes(readFileSync(full), path);
 	return m.summarize ? m.summarize(readFileSync(full, "utf8"), path) : { title: path, excerpt: "" };
 }
@@ -88,7 +93,12 @@ export class AssetService {
 	}
 
 	private files(m: ModuleBackend, root: string): string[] {
-		return m.info.roots.flatMap((r) => walk(join(root, r), root)).filter((p) => moduleOwns(m.info, p));
+		const owned = m.info.roots.flatMap((r) => walk(join(root, r), root)).filter((p) => moduleOwns(m.info, p));
+		if (!m.info.imageFiles) return owned;
+		// A picture beside a same-named asset file is part of that asset (ui/art/coin/coin.png by coin.json).
+		const all = new Set(owned);
+		const stem = (p: string) => p.slice(0, p.lastIndexOf("."));
+		return owned.filter((p) => !isImageFile(m.info, p) || !m.info.extensions.some((e) => all.has(`${stem(p)}${e}`)));
 	}
 
 	/** A module's assets as one checkout has them; in a worktree, each says whether the worktree added or changed it. */
@@ -127,7 +137,7 @@ export class AssetService {
 		if (!m) throw new Error(`${path} isn't a studio asset`);
 		const full = safeJoin(this.checkoutRoot(checkout), path);
 		// A picture isn't text: its view shows the file itself (studioFile).
-		return existsSync(full) && !isBinary(m) ? readFileSync(full, "utf8") : "";
+		return existsSync(full) && !isBinary(m, path) ? readFileSync(full, "utf8") : "";
 	}
 
 	/** Which assets use which in a checkout (scenes, prefabs, manifests, game code and tests; see asset-links.ts). */
@@ -148,15 +158,12 @@ export class AssetService {
 		const root = this.checkoutRoot(checkout);
 		const hits: AssetSearchHit[] = [];
 		const m = this.backend(moduleId);
-		if (isBinary(m)) {
-			// Pictures are found by their path and what they show (a generated one's prompt).
-			for (const path of this.files(m, root)) {
-				const { excerpt } = summaryOf(m, join(root, path), path);
-				if (`${path} ${excerpt}`.toLowerCase().includes(q)) hits.push({ path, line: 1, text: excerpt.slice(0, 200) });
-			}
-			return hits.slice(0, 200);
+		// Pictures are found by their path and what they show (a generated one's prompt).
+		for (const path of this.files(m, root).filter((p) => isBinary(m, p))) {
+			const { excerpt } = summaryOf(m, join(root, path), path);
+			if (`${path} ${excerpt}`.toLowerCase().includes(q)) hits.push({ path, line: 1, text: excerpt.slice(0, 200) });
 		}
-		for (const path of this.files(m, root)) {
+		for (const path of this.files(m, root).filter((p) => !isBinary(m, p))) {
 			readFileSync(join(root, path), "utf8")
 				.split("\n")
 				.forEach((text, i) => {

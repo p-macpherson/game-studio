@@ -878,6 +878,22 @@ try {
 	await page.getByTestId("ui-frame").selectOption("ui/art/wood-frame/wood-frame.png");
 	await fileIn("UI: hud", "assets/ui/hud.json", (t) => t.includes('"frame": "ui/art/wood-frame/wood-frame.png"'));
 
+	// Art the game's own tools made, laid out their own way (frames/button.png + a slice-only json; a lone icon), is
+	// listed and previewed too.
+	const hudTree = (await page.evaluate(async () => ((await window.studio.call("worktrees.list")) as { label: string; status: string; path: string }[]).find((w) => w.label === "UI: hud" && w.status === "active")!.path)) as string;
+	mkdirSync(join(hudTree, "assets/ui/art/frames"), { recursive: true });
+	mkdirSync(join(hudTree, "assets/ui/art/icons/hud"), { recursive: true });
+	const woodPng = readFileSync(resolve("gen/workers/fixtures/concept.png"));
+	writeFileSync(join(hudTree, "assets/ui/art/frames/button.png"), woodPng);
+	writeFileSync(join(hudTree, "assets/ui/art/frames/button.json"), JSON.stringify({ slice: [28, 28, 28, 28] }));
+	writeFileSync(join(hudTree, "assets/ui/art/icons/hud/bolt.png"), woodPng);
+	await page.getByTestId("asset-item").filter({ hasText: "button" }).click({ timeout: 20_000 });
+	await page.getByTestId("ui-game-art").getByTestId("ui-nine").waitFor({ timeout: 15_000 });
+	await page.getByTestId("ui-game-art").locator("img.ui-game-art").evaluate((img: HTMLImageElement) => img.decode());
+	await step("53b-ui-game-art", page);
+	await page.getByTestId("asset-item").filter({ hasText: "bolt" }).click({ timeout: 20_000 });
+	await page.getByTestId("ui-game-art").filter({ hasText: "picture" }).waitFor({ timeout: 15_000 });
+
 	// Shaders: a new shader opens beside its live view; a typo shows on its line before anything is saved; the fix
 	// saves (Ctrl+S); a parameter tried with its slider reaches the engine; "Make these the defaults" writes it in.
 	await selectMain(page);

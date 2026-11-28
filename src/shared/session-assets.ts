@@ -143,7 +143,7 @@ function nameIn(module: ModuleInfo, path: string): string {
 	const bare = rel.slice(0, rel.length - ext.length);
 	// A folder-shaped asset (ui/art/frame/frame.json) goes by its folder.
 	const folder = (module.folderAssets ?? []).find((f) => path.startsWith(`${f}/`));
-	if (folder && bare.includes("/")) return bare.slice(0, bare.lastIndexOf("/"));
+	if (folder && bare.includes("/") && bare.split("/").at(-1) === bare.split("/").at(-2)) return bare.slice(0, bare.lastIndexOf("/"));
 	return bare;
 }
 

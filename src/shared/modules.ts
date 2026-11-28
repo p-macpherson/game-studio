@@ -15,6 +15,11 @@ export interface ModuleInfo {
 	exclude?: string[];
 	/** Roots (repo-relative) under which `<name>/<name>.<ext>` is a folder-shaped asset: one leaf named <name>. */
 	folderAssets?: string[];
+	/**
+	 * Pictures this section also lists as assets of their own (`.png` for UI art a game's own tools made: no studio file
+	 * beside it). One with a same-named asset file beside it (`coin.png` by `coin.json`) is part of that asset, not listed.
+	 */
+	imageFiles?: string[];
 	/** Assets listed before the others at the top of the tree, in this order (the standard design docs). */
 	first?: string[];
 }
@@ -23,10 +28,13 @@ export interface ModuleInfo {
 export function moduleOwns(info: ModuleInfo, path: string): boolean {
 	return (
 		info.roots.some((r) => path.startsWith(`${r}/`)) &&
-		info.extensions.some((e) => path.toLowerCase().endsWith(e)) &&
+		[...info.extensions, ...(info.imageFiles ?? [])].some((e) => path.toLowerCase().endsWith(e)) &&
 		!(info.exclude ?? []).some((x) => path.includes(x))
 	);
 }
+
+/** True if `path` is one of the pictures a section lists beside its own files (`ModuleInfo.imageFiles`). */
+export const isImageFile = (info: ModuleInfo, path: string) => (info.imageFiles ?? []).some((e) => path.toLowerCase().endsWith(e));
 
 export interface AssetSummary {
 	path: string;

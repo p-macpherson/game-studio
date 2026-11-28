@@ -25,7 +25,7 @@ import { call, studioFile } from "../../renderer/api";
 import { useStudio } from "../../renderer/store";
 import { AssetBrowser, type AssetContentProps } from "../../renderer/views/AssetBrowser";
 import { editCheckout, runInWorktree } from "../../renderer/workspace";
-import { ART_ROOT, artImage, artName, dragEdit, isArt, screenName, UI_ROOT } from "./info";
+import { ART_ROOT, artImage, artName, artPicture, dragEdit, externalSlice, isArt, isStudioArt, screenName, UI_ROOT } from "./info";
 
 const bumpAssets = () => useStudio.setState((s) => ({ assetsVersion: s.assetsVersion + 1 }));
 const quiet = <T,>(p: Promise<T>) => p.catch(() => undefined);
@@ -45,10 +45,12 @@ export function UiView({ module }: { module: ModuleInfo }) {
 				modifyPlaceholder="What should change? Screens (title, HUD, pause, win, settings) and their art: frames, buttons, icons, layout. The UI Designer reports what the game code must show and handle."
 				emptyText="No UI yet. Start a screen with “New screen”, or make UI art (frames, buttons, icons) with “New UI art”."
 				itemPreview={(a, checkout) =>
-					isArt(a.path) ? <img className="ui-art-thumb" src={studioFile(checkout, `assets/${artImage(artName(a.path))}`, `${assetsVersion}`)} alt="" /> : null
+					isArt(a.path) ? <img className="ui-art-thumb" src={studioFile(checkout, artPicture(a.path), `${assetsVersion}`)} alt="" /> : null
 				}
 				content={(props) =>
-					isArt(props.asset.path) ? (
+					isArt(props.asset.path) && !isStudioArt(props.asset.path) ? (
+						<GameArtDetail key={`${props.asset.path}:${props.checkout ?? ""}`} {...props} />
+					) : isArt(props.asset.path) ? (
 						<ArtDetail key={`${props.asset.path}:${props.checkout ?? ""}`} {...props} />
 					) : (
 						<ScreenDetail key={`${props.asset.path}:${props.checkout ?? ""}`} {...props} onNewArt={() => setCreating("art")} />
@@ -781,6 +783,43 @@ function NineSlice({ src, slice, w, h, border, label }: { src: string; slice: nu
 			}}
 		>
 			{label}
+		</div>
+	);
+}
+
+/** Art the game's own tools made (no studio file): the picture, stretched as a 9-slice when its json gives insets. */
+function GameArtDetail({ asset, text, checkout }: AssetContentProps) {
+	const assetsVersion = useStudio((s) => s.assetsVersion);
+	const picture = artPicture(asset.path);
+	const src = studioFile(checkout, picture, `${assetsVersion}`);
+	const slice = asset.path.endsWith(".json") ? externalSlice(text) : null;
+	const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+	return (
+		<div className="col ui-art-detail" data-testid="ui-game-art">
+			<div className="row">
+				<span className="badge">{slice ? "frame" : "picture"}</span>
+				<span className="muted grow ellipsis">Made by the game's own tools{size ? ` · ${size.w}×${size.h}` : ""}</span>
+				<code className="muted small">{picture.slice("assets/".length)}</code>
+			</div>
+			<div className="card col">
+				<b>{slice ? "Stretched as a 9-slice" : "As it is"}</b>
+				{slice ? (
+					<div className="row ui-nine-row" data-testid="ui-nine">
+						{[
+							[200, 80, 22],
+							[360, 60, 20],
+							[220, 160, 30],
+						].map(([w, h, b], i) => (
+							<NineSlice key={i} src={src} slice={slice} w={w} h={h} border={b} label="" />
+						))}
+					</div>
+				) : null}
+				<div className="row ui-icon-preview">
+					<img src={src} alt="" className="ui-game-art" onLoad={(e) => setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} />
+					{size && size.w <= 256 && size.h <= 256 && [48, 96].map((px) => <img key={px} src={src} height={px} alt="" />)}
+				</div>
+				{slice && <span className="muted small">Slice (the corners that don't stretch, in pixels): {slice.join(", ")}</span>}
+			</div>
 		</div>
 	);
 }
