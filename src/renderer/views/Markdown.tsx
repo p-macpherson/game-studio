@@ -1,6 +1,7 @@
 import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { useMemo } from "react";
+import { headingAnchor } from "../../shared/doc-anchors";
 import { useStudio } from "../store";
 
 /** A path in the text that names an asset: shown as a link with the asset's icon and name. */
@@ -55,6 +56,28 @@ function addChips(doc: Document, chips: Record<string, Chip>): void {
 	}
 }
 
+/** Gives each heading its anchor (`data-anchor`, not `id`: ids would clash with the page's), repeats numbered `-1`, `-2`. */
+function addAnchors(doc: Document): void {
+	const seen = new Map<string, number>();
+	for (const h of doc.querySelectorAll("h1, h2, h3, h4, h5, h6")) {
+		const base = headingAnchor(h.textContent ?? "");
+		const n = seen.get(base) ?? 0;
+		seen.set(base, n + 1);
+		h.setAttribute("data-anchor", n ? `${base}-${n}` : base);
+	}
+}
+
+/** Scrolls `root` to the heading a link's `#anchor` names; false when there's none. */
+export function scrollToAnchor(root: HTMLElement | null, anchor: string): boolean {
+	const el = root?.querySelector(`[data-anchor="${CSS.escape(headingAnchor(anchor))}"]`) ?? root?.querySelector(`[data-anchor="${CSS.escape(anchor.toLowerCase())}"]`);
+	if (!el) return false;
+	el.scrollIntoView({ block: "start" });
+	el.classList.remove("md-flash");
+	void (el as HTMLElement).offsetWidth;
+	el.classList.add("md-flash");
+	return true;
+}
+
 /**
  * Renders markdown written by agents or users, sanitised. Clicks on relative links go to `onLink` (with the
  * href as written) so docs can link to each other; absolute links open in the browser. `imageSrc` turns an image's
@@ -66,8 +89,10 @@ export function Markdown({ text, onLink, imageSrc, chips, className = "" }: { te
 		const clean = DOMPurify.sanitize(marked.parse(text, { async: false, gfm: true }));
 		const hasChips = !!chips && Object.keys(chips).some((k) => text.includes(k));
 		const hasImages = !!imageSrc && clean.includes("<img");
-		if (!hasImages && !hasChips) return clean;
+		const hasHeadings = /<h[1-6][\s>]/.test(clean);
+		if (!hasImages && !hasChips && !hasHeadings) return clean;
 		const doc = new DOMParser().parseFromString(clean, "text/html");
+		if (hasHeadings) addAnchors(doc);
 		if (hasChips) addChips(doc, chips!);
 		for (const img of hasImages ? doc.querySelectorAll("img") : []) {
 			const src = img.getAttribute("src");
@@ -100,7 +125,9 @@ export function Markdown({ text, onLink, imageSrc, chips, className = "" }: { te
 				const href = a?.getAttribute("href");
 				if (!href) return;
 				e.preventDefault();
-				if (/^[a-z]+:/i.test(href)) window.open(href);
+				// A section of this same text.
+				if (href.startsWith("#")) scrollToAnchor(e.currentTarget, decodeURIComponent(href.slice(1)));
+				else if (/^[a-z]+:/i.test(href)) window.open(href);
 				else onLink?.(decodeURIComponent(href));
 			}}
 		/>

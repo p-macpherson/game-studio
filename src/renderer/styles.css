@@ -1614,6 +1614,14 @@ button.agent-type-card.on,
 	color: var(--muted);
 	padding: 2px 0 2px 12px;
 }
+.hit {
+	cursor: pointer;
+	border-radius: 4px;
+}
+.hit:hover {
+	background: var(--panel-2);
+	color: var(--text);
+}
 .hit mark {
 	background: none;
 	color: var(--yellow);
@@ -4837,4 +4845,18 @@ a.button.primary {
 ::highlight(find-current) {
 	background-color: var(--accent);
 	color: var(--on-accent);
+}
+
+/* A heading a link or search jumped to: flashes so the eye lands on it. */
+@keyframes md-flash {
+	from {
+		background: color-mix(in srgb, var(--accent) 30%, transparent);
+	}
+	to {
+		background: transparent;
+	}
+}
+.markdown .md-flash {
+	animation: md-flash 1.6s ease-out;
+	border-radius: 4px;
 }

@@ -273,7 +273,7 @@ try {
 	await selectMain(page); // resuming selected the resumed session's worktree
 	await page.getByRole("button", { name: "+ New doc" }).click();
 	await page.locator(".agent-type.on", { hasText: "Game Designer" }).waitFor();
-	await page.getByTestId("new-session-prompt").fill("write docs/design/Combat.md: # Combat\n\nHit things. See [the brief](Game%20Brief.md).");
+	await page.getByTestId("new-session-prompt").fill("write docs/design/Combat.md: # Combat\n\nHit things. See [the brief](Game%20Brief.md), [what's undecided](Game%20Brief.md#to-decide) and [the top](#combat).");
 	await page.getByRole("button", { name: "Start session" }).click();
 	await page.locator(".session-detail .status-idle").waitFor({ timeout: 30_000 });
 	await page.getByRole("button", { name: "Design Docs" }).click();
@@ -281,8 +281,24 @@ try {
 	await page.locator(".markdown h1", { hasText: "Combat" }).waitFor();
 	await page.getByTestId("worktree-current").filter({ hasText: "write docs/design/Combat.md" }).waitFor();
 	await step("09-draft-doc", page);
+	// Links to a section: of this doc (#combat), and of another (Game Brief.md#to-decide), which opens at it.
+	await page.locator(".markdown a", { hasText: "the top" }).click();
+	await page.locator('.markdown h1.md-flash[data-anchor="combat"]').waitFor();
+	await page.locator(".markdown a", { hasText: "what's undecided" }).click();
+	await page.locator('.markdown h2.md-flash[data-anchor="to-decide"]').waitFor({ timeout: 10_000 });
+	await page.locator(".markdown h1", { hasText: "Game Brief" }).waitFor();
+	await docs.filter({ hasText: "Combat" }).click();
 	await page.locator(".markdown a", { hasText: "the brief" }).click();
 	await page.locator(".markdown h1", { hasText: "Game Brief" }).waitFor();
+	// A search result's line opens the doc there: found with the find bar, at that occurrence.
+	const docSearch = page.getByPlaceholder("Search names and text…");
+	await docSearch.fill("scope");
+	await page.getByTestId("search-hit").filter({ hasText: "Length of a playthrough" }).click();
+	await page.getByTestId("doc-find-count").filter({ hasText: "2 of 2" }).waitFor({ timeout: 10_000 });
+	if ((await page.getByTestId("doc-find-input").inputValue()) !== "scope") throw new Error("the find bar didn't open on the search");
+	await step("09b-search-hit-jump", page);
+	await page.getByTestId("doc-find-close").click();
+	await docSearch.fill("");
 
 	// Merging the worktree (from the sidebar) makes it a regular doc; the selection goes back to main. The Merge
 	// dialog sums up its changes by section and lists its sessions: one still working blocks the merge; idle, a warning.

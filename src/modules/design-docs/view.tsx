@@ -1,13 +1,14 @@
 // The Design Docs section: the standard docs first, each with its status (set here by the user), rendered as
 // markdown, editable by hand (Edit: an undo step in the selected worktree) or with the Game Designer.
-import { type ClipboardEvent, type DragEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type ClipboardEvent, type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { studioFile } from "../../renderer/api";
 import { DOC_STATUSES, type DocStatus, STATUS_LABEL, missingDocs, parseDoc, setDocBody, standardDoc } from "../../shared/design-docs";
 import type { AssetSummary, ModuleInfo } from "../../shared/modules";
 import { useStudio } from "../../renderer/store";
 import { AssetBrowser, type AssetContentProps } from "../../renderer/views/AssetBrowser";
+import { occurrenceBefore } from "../../shared/doc-anchors";
 import { FindBar } from "../../renderer/views/FindBar";
-import { Markdown } from "../../renderer/views/Markdown";
+import { Markdown, scrollToAnchor } from "../../renderer/views/Markdown";
 import { runInWorktree } from "../../renderer/workspace";
 
 /** Resolves a relative link from one repo-relative file to another (`../Lore.md` from `docs/design/x/A.md`). */
@@ -114,6 +115,10 @@ function DocContent({
 	editing,
 	onSave,
 	onAddStandard,
+	line,
+	find,
+	anchor,
+	at,
 }: AssetContentProps & { module: ModuleInfo; editing: boolean; onSave(text: string): Promise<void>; onAddStandard(): void }) {
 	const showAsset = useStudio((s) => s.showAsset);
 	const openNewSession = useStudio((s) => s.openNewSession);
@@ -155,6 +160,14 @@ function DocContent({
 		if (editing) setDraft(body);
 		// biome-ignore lint/correctness/useExhaustiveDependencies: only when editing starts or another doc is shown
 	}, [editing, asset.path]);
+	// A link's #section: scrolled to once the doc is shown (its text may load after the jump was asked for).
+	const scrolled = useRef<number | undefined>(undefined);
+	useEffect(() => {
+		if (editing || !anchor || at === scrolled.current) return;
+		if (scrollToAnchor(docText.current, anchor)) scrolled.current = at;
+	}, [anchor, at, body, editing]);
+	// A search result: the find bar opens on its text at that line's occurrence.
+	const findRequest = useMemo(() => (find && line && at ? { query: find, index: occurrenceBefore(text, body, find, line), at } : undefined), [find, line, at, text, body]);
 	const missing = missingDocs(assets.filter((a) => a.change !== "deleted").map((a) => a.path));
 	const def = standardDoc(asset.path);
 	const together = () =>
@@ -196,7 +209,7 @@ function DocContent({
 	}
 	return (
 		<div className="doc-view">
-			<FindBar root={docText} testId="doc-find" />
+			<FindBar root={docText} testId="doc-find" request={findRequest} />
 			{missing.length > 0 && (
 				<div className="doc-banner row" data-testid="docs-missing">
 					<span className="grow">
@@ -271,8 +284,10 @@ function DocContent({
 					text={body}
 					imageSrc={imageSrc}
 					onLink={(href) => {
+						// Another doc, or any other asset the studio shows (a section of it with #anchor).
 						const target = resolveLink(asset.path, href);
-						if (assets.some((d) => d.path === target)) showAsset({ path: target });
+						const hash = href.includes("#") ? href.slice(href.indexOf("#") + 1) : undefined;
+						showAsset({ path: target, anchor: hash, at: Date.now() });
 					}}
 				/>
 			</div>

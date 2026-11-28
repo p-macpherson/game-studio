@@ -36,6 +36,12 @@ export interface AssetFocus {
 	path: string;
 	checkout?: string | null;
 	line?: number;
+	/** A search's text, to show found in the asset (with `line`: the occurrence on that line). */
+	find?: string;
+	/** A heading's anchor (`#decisions` in a link) to scroll to. */
+	anchor?: string;
+	/** When it was asked for: the same place asked for again jumps again. */
+	at?: number;
 }
 
 /** A Pi message as the renderer sees it (only the fields it draws). */
@@ -379,7 +385,7 @@ export const useStudio = create<State>((set, get) => ({
 			get().selectWorktree(id);
 		}
 		const module = get().modules.find((m) => moduleOwns(m, focus.path));
-		if (module) set({ view: `module:${module.id}`, focus: { path: focus.path, line: focus.line } });
+		if (module) set({ view: `module:${module.id}`, focus: { path: focus.path, line: focus.line, find: focus.find, anchor: focus.anchor, at: focus.at } });
 	},
 	openPlay(opts = {}) {
 		set((s) => ({ view: "play", playCheckout: opts.checkout !== undefined ? opts.checkout : s.playCheckout, playTab: opts.tab ?? s.playTab }));

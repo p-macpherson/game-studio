@@ -61,7 +61,16 @@ const supported = () => typeof CSS !== "undefined" && "highlights" in CSS;
  * A find bar for the element `root` points at. Render it as the first thing inside the view's scrolling box: it sits
  * at the top right of what's showing and takes no room in the flow.
  */
-export function FindBar({ root, testId = "find" }: { root: RefObject<HTMLElement | null>; testId?: string }) {
+export function FindBar({
+	root,
+	testId = "find",
+	request,
+}: {
+	root: RefObject<HTMLElement | null>;
+	testId?: string;
+	/** Opens the bar on `query` at its `index`th match (0-based), once per `at` (a search result clicked). */
+	request?: { query: string; index: number; at: number };
+}) {
 	const [open, setOpen] = useState(false);
 	const [query, setQuery] = useState("");
 	const [count, setCount] = useState(0);
@@ -70,6 +79,16 @@ export function FindBar({ root, testId = "find" }: { root: RefObject<HTMLElement
 	const ranges = useRef<Range[]>([]);
 	// The newest index asked for, so a re-search after the view changes (a streaming reply) keeps the place.
 	const at = useRef(0);
+	// A requested match not shown yet (the text may still be loading): the next search that finds it scrolls there.
+	const pending = useRef<number | null>(null);
+	const asked = useRef<number | null>(null);
+	useEffect(() => {
+		if (!request || request.at === asked.current) return;
+		asked.current = request.at;
+		pending.current = request.index;
+		setOpen(true);
+		setQuery(request.query);
+	}, [request]);
 
 	useEffect(() => {
 		const me = {
@@ -110,6 +129,11 @@ export function FindBar({ root, testId = "find" }: { root: RefObject<HTMLElement
 	const search = useCallback(
 		(scroll: boolean) => {
 			ranges.current = root.current && open ? findRanges(root.current, query) : [];
+			if (pending.current !== null && ranges.current.length) {
+				at.current = Math.min(pending.current, ranges.current.length - 1);
+				pending.current = null;
+				scroll = true;
+			}
 			paint(scroll);
 		},
 		[root, open, query, paint],

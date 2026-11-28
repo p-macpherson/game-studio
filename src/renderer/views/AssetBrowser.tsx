@@ -21,6 +21,12 @@ export interface AssetContentProps {
 	assets: AssetSummary[];
 	/** Line to scroll to and highlight (e.g. from a compiler error). */
 	line?: number;
+	/** A search's text to show found (a search result was clicked; with `line`, the occurrence on that line). */
+	find?: string;
+	/** A heading's anchor to scroll to (a link's `#section`). */
+	anchor?: string;
+	/** When the jump was asked for, so asking again jumps again. */
+	at?: number;
 }
 
 export interface AssetBrowserProps {
@@ -304,7 +310,14 @@ export function AssetBrowser(props: AssetBrowserProps) {
 					.filter((h) => h.path === a.path)
 					.slice(0, 3)
 					.map((h) => (
-						<div key={h.line} className="hit ellipsis" style={{ paddingLeft: 30 + depth * 14 }}>
+						<div
+							key={h.line}
+							className="hit ellipsis"
+							style={{ paddingLeft: 30 + depth * 14 }}
+							title={`Line ${h.line}: open it here`}
+							onClick={() => showAsset({ path: a.path, line: h.line, find: query.trim(), at: Date.now() })}
+							data-testid="search-hit"
+						>
 							{h.line}: <Highlight text={h.text} query={query.trim()} />
 						</div>
 					))}
@@ -455,6 +468,9 @@ export function AssetBrowser(props: AssetBrowserProps) {
 								checkout,
 								assets,
 								line: focus?.line,
+								find: focus?.find,
+								anchor: focus?.anchor,
+								at: focus?.at,
 							})
 						)}
 						{linkedSessions.length > 0 && (
