@@ -109,6 +109,31 @@ Install dependencies with `npm install --ignore-scripts` (Pi's recommendation). 
 | `src/main/studio-files.ts` | `studio-file://<main or session id>/<path>`: serves models and images from a checkout to the renderer (use `studioFile()` in `src/renderer/api.ts`) |
 | `src/main/remote-server.ts`, `src/renderer/remote.tsx`, `remote-bridge.ts`, `views/RemoteAccess.tsx` | **Remote access** (2026-11-24, vault note `Initiatives/Remote Access.md`): Settings → General → Remote access serves a phone-first page (`remote.html`, a second renderer entry) on 127.0.0.1 (`Settings.remoteAccess`, port 7477 by default), published to Pat's tailnet by `tailscale serve --bg <port>`. The page reuses the store and `SessionDetail`, `NewSessionDialog`, `MergeDialog` behind a `window.studio` over HTTP: `POST /api/call` (only `REMOTE_METHODS`, refused in the server otherwise; JSON only and same origin, so no other site can drive it), events on one Server-Sent Events stream (`/api/events`; on reconnect the page reads everything again), checkout media at `/file/<checkout>/<path>` (`studioFile` switches on `isRemote()`). A request needs Tailscale's `Tailscale-User-Login` header (added by `tailscale serve`) and, if `logins` is set, one of them; the last refused login shows in Settings with "Allow this login". Desktop-only buttons are hidden with `isRemote()`. The e2e drives it from a hidden phone-sized window in its own partition that adds the header. **Play remotely** (`src/main/play-builds.ts`): the Worktrees tab's Build to play / ▶ Play for main and each game worktree; `play.build(checkout)` makes a test web build (`buildPlayable` in `release.ts`: the newest release's files, no RELEASE define, no archive or checks) into `<userData>/play/<hash of the checkout's folder>/` (built beside, then swapped in), one at a time, progress as `play_build` events; `play.status` says when it was built and whether the checkout has moved on since; the server serves it at `/play/<checkout>/` (no-store). A failed build offers **Ask an agent to fix it** (`play.investigate`: a Gameplay Engineer session briefed by `playBrief` with the failed step and error, in the checkout's worktree or, for main, a new one; once per failure, then "Open the fix session"; building again forgets it), which opens the session |
 
+## Lifted into Nexus
+
+Nexus (`~/Projects/nexus`) lifted these by copy on 2026-12-06, from commit `61258c9`, for its N1 phase 2. The two
+converge in G2 (vault: `Projects/Nexus/Plan/System Components/Game Studio Convergence.md`), when this repo switches to
+the shared packages. Until then a fix to one of these files is probably wanted in the other repo too: say so when you
+make one. Nothing here was removed or changed by the lift.
+
+| Here | In `nexus` | How it differs there |
+|---|---|---|
+| `src/session-host/host-core.ts` | `apps/session-host/src/host-core.ts` | No logins (a model gateway holds them), no studio tools or requests, no built-in file or shell tools |
+| `src/shared/host.ts` | `apps/session-host/src/api.ts` | The same protocol, less the logins and the studio's requests |
+| `src/session-host/index.ts` | `apps/session-host/src/main.ts` | Node's own child-process channel in place of Electron's `parentPort` |
+| `src/session-host/studio-tools.ts` (`ask_user` only) | `apps/session-host/src/tools.ts` | Without its pictures |
+| `src/main/host-link.ts` | `apps/core/src/sessions/host-link.ts` | `child_process.fork`; the child's environment is built, not inherited |
+| `src/main/sessions.ts` | `apps/core/src/sessions/service.ts` | Adapted, not copied: the states, queue and steer, stop, resume and idle unload; no worktrees |
+| `src/renderer/transcript.ts` | `packages/ui/src/transcript.ts` | As is |
+| `src/shared/model-errors.ts` | `packages/ui/src/model-errors.ts` | As is |
+| `src/renderer/enter-to-send.ts`, `drafts.ts` | `packages/ui/src/enter-to-send.ts`, `react/drafts.ts` | One choice per browser, not per session |
+| `src/renderer/views/Chat.tsx` | `packages/ui/src/conversation.ts`, `react/Chat.tsx` | Without asset cards, checkout pictures and Find |
+| `src/renderer/views/SessionDetail.tsx` (composer, question card, context meter) | `packages/ui/src/react/Composer.tsx`, `QuestionCard.tsx`, `ContextMeter.tsx` | Parts of their own, taking data and callbacks |
+| `src/renderer/views/PastedImages.tsx` | `packages/ui/src/react/attachments.tsx` | Files of any type |
+| `src/renderer/views/Markdown.tsx` | `packages/ui/src/react/Markdown.tsx`, `sanitize.ts` | The browser's own sanitizer first; no picture is drawn |
+| `src/renderer/styles.css` (the chat's rules) | `packages/ui/src/react/chat.css` | |
+| `src/shared/themes.ts` | `packages/ui/src/themes.ts` | As is. Lifted earlier, in N1 phase 1 |
+
 ## Testing
 
 - Use Pi's `fauxProvider` (`@earendil-works/pi-ai`) for session tests, so they run without credentials or network.
