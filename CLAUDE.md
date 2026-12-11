@@ -134,6 +134,21 @@ make one. Nothing here was removed or changed by the lift.
 | `src/renderer/styles.css` (the chat's rules) | `packages/ui/src/react/chat.css` | |
 | `src/shared/themes.ts` | `packages/ui/src/themes.ts` | As is. Lifted earlier, in N1 phase 1 |
 
+The generation service was lifted the same way on 2026-12-12, from commit `6d00718`, for Nexus's N5 phase 1 (the Model
+Runtime: `packages/model-runtime` and `registry/models.yaml` in `nexus`). This studio keeps its own copy, and its own
+`gpu.lock`, until N5 phase 6, when `GpuGuard` asks the runtime for leases. Until then the runtime takes the same
+`gpu.lock` while it holds the card, written exactly as `GpuGuard` writes it, so the two take turns: keep the lock's
+format as it is. A change to the worker protocol (`gen/workers/protocol.py`) must be made in both repos: Nexus's copy
+is byte for byte, and its tests hold it so.
+
+| Here | In `nexus` | How it differs there |
+|---|---|---|
+| `src/main/gen.ts` (`GenService`) | `packages/model-runtime/src/runtime.ts` (`ModelRuntime`) | Families from a registry; priorities; a family on the CPU beside the one on the card; always-warm families; no Blender jobs |
+| `src/main/gen.ts` (`Worker`) | `packages/model-runtime/src/jsonl-worker.ts` | Lines checked and bounded; stderr to a sink, never a log file; the environment built, not inherited |
+| `src/main/gpu-guard.ts` | `packages/model-runtime/src/card.ts`, `peaks.ts` | MB, not GiB; peaks by registry ID; an out-of-memory failure raises the kept peak |
+| `gen/workers/protocol.py` | `packages/model-runtime/workers/protocol.py` | Nothing |
+| `src/shared/gen.ts` (`FAMILY_OF`), `gen/setup.sh` | `registry/models.yaml` | The six families as entries, with this studio's measured peaks |
+
 ## Testing
 
 - Use Pi's `fauxProvider` (`@earendil-works/pi-ai`) for session tests, so they run without credentials or network.
