@@ -40,10 +40,16 @@ clone() {
 	done
 }
 
+# What is a link into Nexus's weights store (N5 phase 6, gen/link-store.sh): the store's own, read-only to this
+# account. A download never goes there; the store's copy is what the runtime runs too.
+in_store() { [[ -L "$1" ]] || [[ -n "$(find "$1" -maxdepth 3 -type l -lname '/home/models/weights/*' -print -quit 2>/dev/null)" ]]; }
+
 # get REPO REVISION INCLUDE... [-- EXCLUDE...]: selected files of a Hugging Face repo, at an exact commit, into
 # models/REPO (skips what's there). Pinned so a repair or a second machine gets the weights the code was tested with.
 get() {
-	local repo=$1 revision=$2 flag=--include args=(); shift 2
+	local repo=$1 revision=$2 flag=--include args=()
+	if in_store "$GEN/models/$repo"; then echo "   $repo (in Nexus's weights store)"; return; fi
+	shift 2
 	for p in "$@"; do if [[ $p == -- ]]; then flag=--exclude; else args+=("$flag" "$p"); fi; done
 	echo "   $repo"
 	HF_HOME="$GEN/hf" "${HF_CLI[@]}" download "$repo" --revision "$revision" --local-dir "$GEN/models/$repo" "${args[@]}" >/dev/null
@@ -72,7 +78,7 @@ get tencent/Hunyuan3D-2mv 3a761b539b29fe4ff64714813aa9560fd66f5de0 'hunyuan3d-di
 get tencent/Hunyuan3D-2 9cd649ba6913f7a852e3286bad86bfa9a2d83dcf 'hunyuan3d-vae-v2-0-turbo/*' 'hunyuan3d-delight-v2-0/*' 'hunyuan3d-paint-v2-0-turbo/*' -- '*.ckpt' 'hunyuan3d-paint-v2-0-turbo/unet/diffusion_pytorch_model.safetensors'
 get VAST-AI/UniRig 36842e2b5947e9e60f89275b83208c8e74071c63 'skeleton/articulation-xl_quantization_256/*' 'skin/articulation-xl/*'
 # UniRig only needs this model's config (its skeleton model is built on OPT's architecture).
-HF_HOME="$GEN/hf" "${HF_CLI[@]}" download facebook/opt-350m --revision 08ab08cc4b72ff5593870b5d527cf4230323703c config.json >/dev/null
+in_store "$GEN/hf/hub/models--facebook--opt-350m" || HF_HOME="$GEN/hf" "${HF_CLI[@]}" download facebook/opt-350m --revision 08ab08cc4b72ff5593870b5d527cf4230323703c config.json >/dev/null
 
 step "Music: GeneralUser GS SoundFont (v2.0.3; free for any music, including commercial)"
 SF2="$GEN/models/soundfonts/GeneralUser-GS.sf2"

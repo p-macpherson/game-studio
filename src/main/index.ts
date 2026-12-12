@@ -14,6 +14,7 @@ import * as g from "./git";
 import { utilityHostLink } from "./host-link";
 import { createProject, forkProject, readProject, publishProject } from "./project";
 import { GenService, soundfontPath } from "./gen";
+import { RuntimeClient } from "./model-runtime";
 import { assetRequests, moveStep } from "./asset-move";
 import { designDocRequests } from "./design-docs";
 import { workerAudio } from "./audio-runner";
@@ -119,11 +120,17 @@ async function main(): Promise<void> {
 	const cachedAgentTypes = agentTypeCache(join(appRoot, "agent-types"));
 	const agentTypes = () => withModelSettings(cachedAgentTypes(project?.path), settings.get().agentModels);
 	const genRoot = process.env.GAME_STUDIO_GEN ?? join(app.getPath("home"), ".local/share/game-studio/gen");
+	const fakeGen = process.env.GAME_STUDIO_GEN_FAKE === "1";
+	// Nexus's Model Runtime (N5 phase 6): models' jobs go there while it can be reached. With the fake workers (tests,
+	// the e2e) only one named by GAME_STUDIO_RUNTIME (a test's own), never the stable install's.
+	const runtime = fakeGen && !process.env.GAME_STUDIO_RUNTIME ? null : new RuntimeClient();
 	const gen = new GenService({
 		root: genRoot,
 		codeDir: join(appRoot, "gen"),
 		emit,
-		fake: process.env.GAME_STUDIO_GEN_FAKE === "1",
+		fake: fakeGen,
+		runtime,
+		local: process.env.GAME_STUDIO_GEN_LOCAL === "1",
 	});
 	const pipeline = new ModelPipeline(gen);
 	// Decoding, mixing and encoding whole pieces happens in a worker thread, not on this one (the UI's and the game view's).

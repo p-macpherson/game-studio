@@ -108,6 +108,12 @@ export interface GenStatus {
 	worker: { family: GenFamily; state: "starting" | "idle" | "busy" } | null;
 	/** `GAME_STUDIO_GEN_FAKE=1`: placeholder outputs from a fake worker, for tests. */
 	fake: boolean;
+	/**
+	 * Nexus's Model Runtime (N5 phase 6): where models' jobs go while it can be reached. `socket`: where it is looked
+	 * for (null: `GAME_STUDIO_RUNTIME=off`); `state` and `why`: how its host stands (a game, a reserve of the GPU);
+	 * `local`: this studio runs its own workers anyway (`GAME_STUDIO_GEN_LOCAL=1`), asking it for the card.
+	 */
+	runtime: { socket: string | null; connected: boolean; state: "online" | "gaming" | "reserved" | null; why: string | null; local: boolean };
 	installing: boolean;
 }
 

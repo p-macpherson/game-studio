@@ -2,6 +2,11 @@
 // Only one model family fits in VRAM at a time, so at most one GPU worker runs: switching families stops the
 // current worker, and an idle worker is stopped after a while so games get the GPU back. Workers stay warm
 // between jobs of the same family (loading a model takes 15-30 s).
+//
+// Since N5 phase 6 a model's job goes to Nexus's Model Runtime whenever it can be reached (`gen-remote.ts`): one queue
+// for the card, shared with Nexus's sessions, deferred while a game runs. The studio's own workers are what it falls
+// back to when the runtime is down (or `GAME_STUDIO_GEN_LOCAL=1`, a worker under development), and they then ask the
+// runtime for the card if it is up (`GpuGuard`). Blender's jobs are the studio's own, always.
 import { type ChildProcess, spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -9,6 +14,8 @@ import { createInterface } from "node:readline";
 import { BLENDER_JOBS, CPU_FAMILIES, FAMILY_OF, type GenComponent, type GenFamily, type GenJob, type GenJobKind, type GenStatus } from "../shared/gen";
 import type { StudioEvent } from "../shared/ipc";
 import { GpuGuard } from "./gpu-guard";
+import { remoteFor, runRemote } from "./gen-remote";
+import type { RemoteJob, RuntimeClient } from "./model-runtime";
 
 const WORKER_SCRIPT: Record<GenFamily, string> = {
 	image: "image_worker.py",
@@ -38,6 +45,10 @@ export interface GenServiceDeps {
 	blender?: string;
 	/** The machine-wide GPU lock and free-memory check (tests give their own). */
 	gpu?: GpuGuard;
+	/** Nexus's Model Runtime (N5 phase 6): models' jobs go there while it can be reached. */
+	runtime?: RuntimeClient | null;
+	/** Run every job in this studio's own workers even when the runtime is up (a worker under development). */
+	local?: boolean;
 	/** Overrides for tests. */
 	jobTimeoutMs?: number;
 	gpuPollMs?: number;
@@ -147,10 +158,35 @@ export class GenService {
 	private nextId = 1;
 
 	private readonly gpu: GpuGuard;
+	/** The runtime said the card must be given back after the job in hand (a game started). */
+	private stopAfterJob = false;
+	/** ...or at once (the GPU reserved): the job in hand is stopped and queued again. */
+	private requeue = false;
 
 	constructor(private readonly deps: GenServiceDeps) {
 		// The fake workers (tests, the e2e) don't use the GPU: no memory check, but the lock still applies.
-		this.gpu = deps.gpu ?? new GpuGuard(deps.root, deps.fake ? async () => null : undefined);
+		this.gpu = deps.gpu ?? new GpuGuard(deps.root, deps.fake ? async () => null : undefined, deps.runtime ?? null);
+		this.gpu.onEnd = (now) => this.leaseEnded(now);
+		deps.runtime?.onChange(() => deps.emit({ type: "gen_changed" }));
+	}
+
+	/** Nexus's runtime wants the card back from this studio's own worker. */
+	private leaseEnded(now: boolean): void {
+		const running = this.running;
+		const onWorker = running && this.worker && this.gpuFamily(running.job) === this.worker.family;
+		if (now && onWorker) {
+			this.requeue = true;
+			running.cancel();
+		} else if (onWorker) this.stopAfterJob = true;
+		else void this.stopWorker();
+	}
+
+	/** Where a job runs: Nexus's runtime, if it is up and runs the job's model; else here. */
+	private remote(job: GenJob): boolean {
+		const runtime = this.deps.runtime;
+		if (!runtime?.connected || this.deps.local) return false;
+		const target = remoteFor(job.kind);
+		return target !== null && runtime.offers(target.model, target.op);
 	}
 
 	list(): GenJob[] {
@@ -254,6 +290,15 @@ export class GenService {
 						"models/Qwen/Qwen3-TTS-speaker-encoder/model.safetensors",
 					]),
 				];
+		// With Nexus's runtime up, a model's job runs there: this studio's own copy is only what it falls back to.
+		const runtime = this.deps.runtime;
+		const remote = Boolean(runtime?.connected && !this.deps.local);
+		if (remote) {
+			for (const c of components) {
+				c.detail = `runs in Nexus's model runtime (this studio's own copy, for when it is down: ${c.detail})`;
+				c.ok = true;
+			}
+		}
 		components.push(musicComponent(soundfontPath(root)));
 		const library = animationLibraryPath(root);
 		components.push({ id: "animations", name: "Animation library (Universal Animation Library, CC0)", ok: existsSync(library), detail: existsSync(library) ? "installed" : "missing (Install): only idle, walk and wave can be made without it" });
@@ -264,6 +309,7 @@ export class GenService {
 			worker: this.worker?.alive ? { family: this.worker.family, state: this.worker.state } : null,
 			fake: !!this.deps.fake,
 			installing: !!this.installer,
+			runtime: { socket: runtime?.socket ?? null, connected: Boolean(runtime?.connected), state: runtime?.state?.state ?? null, why: runtime?.state?.why ?? null, local: Boolean(this.deps.local) },
 		};
 	}
 
@@ -289,6 +335,8 @@ export class GenService {
 		this.running?.cancel();
 		this.installer?.kill();
 		await this.worker?.stop();
+		this.gpu.release();
+		this.deps.runtime?.close();
 	}
 
 	private onProgress(id: string, listener: (job: GenJob) => void): () => void {
@@ -310,7 +358,10 @@ export class GenService {
 		let cancelled = false;
 		let timedOut = false;
 		// Loading a model waits for the GPU first (another studio's worker, a game); the wait isn't part of the job's time.
-		const family = this.gpuFamily(job);
+		const remote = this.remote(job);
+		// A worker of our own left from before the runtime was reachable: the card is the runtime's to give now.
+		if (remote && this.worker) await this.stopWorker();
+		const family = remote ? null : this.gpuFamily(job);
 		if (family && !(this.worker?.family === family && this.worker.alive)) {
 			this.running = { job, cancel: () => (cancelled = true) };
 			await this.waitForGpu(job, family, () => cancelled);
@@ -327,17 +378,25 @@ export class GenService {
 			this.running?.cancel();
 		}, limit);
 		try {
-			const result =
-				(BLENDER_JOBS as readonly string[]).includes(job.kind)
-					? await this.blender(job, (cancel) => (this.running = { job, cancel: () => ((cancelled = true), cancel()) }))
-					: await this.onWorker(job, (cancel) => (this.running = { job, cancel: () => ((cancelled = true), cancel()) }));
+			const setCancel = (cancel: () => void) => (this.running = { job, cancel: () => ((cancelled = true), cancel()) });
+			const result = (BLENDER_JOBS as readonly string[]).includes(job.kind)
+				? await this.blender(job, setCancel)
+				: remote && this.deps.runtime
+					? await runRemote(this.deps.runtime, job.kind, job.params, { label: job.label, sessionId: job.sessionId, setCancel, onUpdate: (r) => this.remoteUpdate(job, r) })
+					: await this.onWorker(job, setCancel);
 			job.result = { ...result, seconds: result.seconds ?? Math.round((Date.now() - Date.parse(job.startedAt!)) / 100) / 10 };
 			if (family && typeof result.peak_vram_gib === "number") this.gpu.recordPeak(family, result.peak_vram_gib);
 			this.finish(job, "done");
 		} catch (err) {
 			const message = (err as Error).message;
-			// Out of GPU memory is often another process's memory or fragmentation: retry once, in a fresh worker.
-			if (!cancelled && !job.retried && /CUDA out of memory|OutOfMemoryError/.test(message) && !(BLENDER_JOBS as readonly string[]).includes(job.kind)) {
+			if (this.requeue && !timedOut) {
+				// Nexus's runtime wanted the card at once (the GPU reserved): the job goes back in the queue, to run again.
+				this.requeue = false;
+				await this.stopWorker();
+				job.status = "queued";
+				job.progress = { message: "Stopped part-way: the GPU was reserved. It starts again from the beginning after" };
+				this.changed(job);
+			} else if (!remote && !cancelled && !job.retried && /CUDA out of memory|OutOfMemoryError/.test(message) && !(BLENDER_JOBS as readonly string[]).includes(job.kind)) {
 				job.retried = true;
 				await this.stopWorker();
 				job.status = "queued";
@@ -350,6 +409,10 @@ export class GenService {
 		} finally {
 			clearTimeout(timer);
 			this.running = null;
+			if (this.stopAfterJob) {
+				this.stopAfterJob = false;
+				await this.stopWorker();
+			}
 			if (!this.worker) this.gpu.release();
 			if (this.worker && !this.jobs.some((j) => j.status === "queued")) {
 				this.idleTimer = setTimeout(() => void this.stopWorker(), this.deps.idleMs ?? 5 * 60_000);
@@ -402,6 +465,7 @@ export class GenService {
 			this.deps.emit({ type: "gen_changed" });
 		};
 		const worker: Worker = new Worker(family, python, [script], env, this.logger(family), onExit, this.deps.workerStartTimeoutMs);
+		if (!CPU_FAMILIES.includes(family)) this.gpu.workerStarted(worker.proc.pid);
 		this.deps.emit({ type: "gen_changed" });
 		void worker.ready.then(() => this.deps.emit({ type: "gen_changed" }), () => {});
 		return worker;
@@ -414,7 +478,7 @@ export class GenService {
 		return CPU_FAMILIES.includes(family) ? null : family;
 	}
 
-	/** Waits until this studio holds the GPU lock and the card has the memory `family` needs free, saying why meanwhile. */
+	/** Waits until this studio may load `family`: a lease from Nexus's runtime, or the GPU lock and free memory. */
 	private async waitForGpu(job: GenJob, family: GenFamily, cancelled: () => boolean): Promise<void> {
 		let said = "";
 		const say = (message: string) => {
@@ -423,19 +487,27 @@ export class GenService {
 			job.progress = { message };
 			this.changed(job);
 		};
-		while (!cancelled()) {
-			// Our own worker of another family goes first: its memory is part of what's needed.
-			if (this.worker && this.worker.family !== family) await this.stopWorker();
-			if (!this.gpu.tryLock()) {
-				say("Waiting for the GPU: another Game Studio on this machine is using it");
-			} else {
-				const free = await this.gpu.free();
-				const need = this.gpu.need(family);
-				if (free === null || free >= need) return;
-				say(`Waiting for ${need} GB of GPU memory (${free.toFixed(1)} GB free: a game or another app is using it)`);
-			}
-			await new Promise((r) => setTimeout(r, this.deps.gpuPollMs ?? 3000));
-		}
+		// Our own worker of another family goes first: its memory is part of what's needed.
+		if (this.worker && this.worker.family !== family) await this.stopWorker();
+		await this.gpu.acquire(family, { say, cancelled, pollMs: this.deps.gpuPollMs });
+	}
+
+	/** A job in Nexus's runtime moved on: said here as the studio's own job's progress. */
+	private remoteUpdate(job: GenJob, r: RemoteJob): void {
+		const message =
+			r.status === "queued"
+				? "Queued in Nexus's model runtime"
+				: r.status === "waiting_gpu" || r.status === "deferred"
+					? (r.waiting_for ?? "Waiting for the GPU")
+					: r.status === "running"
+						? (r.progress?.message || "Running in Nexus's model runtime")
+						: undefined;
+		if (r.retried) job.retried = true;
+		if (!message) return;
+		const fraction = r.status === "running" ? (r.progress?.fraction ?? null) : null;
+		if (job.progress?.message === message && job.progress.fraction === fraction) return;
+		job.progress = { message, fraction };
+		this.changed(job);
 	}
 
 	private async stopWorker(): Promise<void> {

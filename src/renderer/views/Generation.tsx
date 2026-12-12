@@ -61,6 +61,19 @@ export function AssetGeneration() {
 					</button>
 				)}
 			</div>
+			<div className="row" data-testid="gen-runtime">
+				<span className={status.runtime.connected ? "ok-mark" : "muted"}>{status.runtime.connected ? "✓" : "○"}</span>
+				<span className="grow">
+					{status.runtime.connected
+						? status.runtime.local
+							? "Nexus's model runtime is up: this studio runs its own workers (GAME_STUDIO_GEN_LOCAL=1), asking it for the GPU."
+							: "Models run in Nexus's model runtime: one queue for the GPU, shared with Nexus and paused while you play."
+						: status.runtime.socket
+							? "Nexus's model runtime isn't running: this studio runs its own models, under its own GPU lock."
+							: "Nexus's model runtime is turned off here (GAME_STUDIO_RUNTIME=off): this studio runs its own models."}
+					{status.runtime.connected && status.runtime.why && <span className="muted"> {status.runtime.why}.</span>}
+				</span>
+			</div>
 			<small className="muted">
 				Local models on your GPU make concept images, 3D models, textures and rigs. They take about 45 GB in <code>{status.root}</code>, and only one
 				runs at a time.
