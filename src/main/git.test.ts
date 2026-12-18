@@ -26,3 +26,27 @@ it("commits asked for at the same moment in one checkout all land", async () => 
 	expect((await g.status(dir)).files).toEqual([]);
 	expect((await g.log(dir, 20)).length).toBe(9);
 });
+
+it("commits a tracked file inside an ignored folder, beside new and deleted files", async () => {
+	dir = mkdtempSync(join(tmpdir(), "gs-git-"));
+	const sh = (...args: string[]) => execFileSync("git", args, { cwd: dir });
+	sh("init", "-q", "-b", "main");
+	sh("config", "user.name", "t");
+	sh("config", "user.email", "t@t");
+	writeFileSync(join(dir, ".gitignore"), "/build/\n");
+	mkdirSync(join(dir, "build/review"), { recursive: true });
+	writeFileSync(join(dir, "build/review/shot.png"), "a");
+	writeFileSync(join(dir, "gone.txt"), "a");
+	sh("add", ".gitignore", "gone.txt");
+	sh("add", "-f", "build/review/shot.png"); // an agent force-added it
+	sh("commit", "-q", "-m", "init");
+	writeFileSync(join(dir, "build/review/shot.png"), "b");
+	sh("add", "-f", "build/review/shot.png"); // staged, as the worktree had it
+	rmSync(join(dir, "gone.txt"));
+	writeFileSync(join(dir, "new.txt"), "n");
+	writeFileSync(join(dir, "build/ignored.bin"), "x"); // ignored and untracked: stays out
+	const paths = (await g.status(dir)).files.map((f) => f.path);
+	expect(await g.commitPaths(dir, paths, "save")).toBe(true);
+	expect((await g.status(dir)).files).toEqual([]);
+	expect(sh("ls-files").toString().trim().split("\n").sort()).toEqual([".gitignore", "build/review/shot.png", "new.txt"]);
+});

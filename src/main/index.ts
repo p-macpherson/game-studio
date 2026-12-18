@@ -384,7 +384,7 @@ async function main(): Promise<void> {
 			return g.git(repo(target), ["diff", "--no-index", "/dev/null", path]).catch((err: Error) => err.message.replace(/^git diff: /, ""));
 		},
 		"git.stage": async (target, paths) => {
-			await g.git(repo(target), ["add", "-A", "--", ...paths]);
+			await g.stagePaths(repo(target), paths);
 		},
 		"git.unstage": async (target, paths) => {
 			await g.git(repo(target), ["restore", "--staged", "--", ...paths]);

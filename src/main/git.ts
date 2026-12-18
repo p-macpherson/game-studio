@@ -157,10 +157,28 @@ export async function commitAll(dir: string, message: string): Promise<boolean> 
 	});
 }
 
+/**
+ * Stages `paths` (files or folders): changes, new files and deletions. Not `add -A -- paths`: git refuses that for a
+ * tracked file inside an ignored folder (`build/review/x.png` committed with `-f`, `/build/` ignored), and the whole
+ * add fails. Tracked files go through `add -u`, which doesn't mind; new files are only ever the unignored ones.
+ */
+async function stage(dir: string, paths: string[]): Promise<void> {
+	const list = async (args: string[]) => (await run(dir, ["ls-files", "-z", ...args, "--", ...paths])).split("\0").filter(Boolean);
+	const tracked = await list([]);
+	const fresh = await list(["--others", "--exclude-standard"]);
+	if (tracked.length) await runPatiently(dir, ["add", "-u", "--", ...tracked]);
+	if (fresh.length) await runPatiently(dir, ["add", "--", ...fresh]);
+}
+
+/** Stages `paths` (see `stage`), taking its turn in the checkout. */
+export function stagePaths(dir: string, paths: string[]): Promise<void> {
+	return inTurn(dir, () => stage(dir, paths));
+}
+
 /** Commits exactly `paths` (staging them first), leaving anything else staged untouched. */
 export async function commitPaths(dir: string, paths: string[], message: string): Promise<boolean> {
 	return inTurn(dir, async () => {
-		await runPatiently(dir, ["add", "-A", "--", ...paths]);
+		await stage(dir, paths);
 		const staged = await run(dir, ["diff", "--cached", "--name-only", "--", ...paths]);
 		if (!staged.trim()) return false;
 		await runPatiently(dir, ["commit", "-q", "-m", message, "--only", "--", ...paths]);
