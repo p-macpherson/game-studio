@@ -245,5 +245,7 @@ describe("testFlags", () => {
 		expect(testFlags('// flags: --mode=none --seed=3\n{"cmd": "wait"}\n')).toEqual(["--mode=none", "--seed=3"]);
 		expect(testFlags('// Starts the game.\n{"cmd": "wait"}\n')).toEqual(["--mode=hidden"]);
 		expect(testFlags('{"cmd": "wait"}\n// flags: --mode=none\n')).toEqual(["--mode=hidden"]);
+		// The game's own flags alone: still a hidden window, never the engine's default real one.
+		expect(testFlags('// flags: --game=sandbox --seed=3\n{"cmd": "wait"}\n')).toEqual(["--mode=hidden", "--game=sandbox", "--seed=3"]);
 	});
 });

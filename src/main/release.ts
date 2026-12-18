@@ -409,12 +409,14 @@ async function checkStarts(play: Play, config: ReleaseConfig, name: string): Pro
 
 /**
  * The game flags a test script runs with: its first line when that is `// flags: --mode=none --seed=3` (a test that needs
- * no picture runs without one, many times faster, and in a browser not at the display's pace), else a hidden window.
+ * no picture runs without one, many times faster, and in a browser not at the display's pace). Without a `--mode` there
+ * (none at all, or only the game's own: `// flags: --game=sandbox`) a hidden window: the engine's default is a real
+ * one, which popped up on the desktop and took the focus during review and release checks. As `build.sh test` does.
  */
 export function testFlags(script: string): string[] {
 	const first = /^\/\/\s*flags:(.*)$/.exec(script.split("\n", 1)[0].trim());
 	const flags = first ? first[1].trim().split(/\s+/).filter((f) => f.startsWith("--")) : [];
-	return flags.length ? flags : ["--mode=hidden"];
+	return flags.some((f) => f === "--mode" || f.startsWith("--mode=")) ? flags : ["--mode=hidden", ...flags];
 }
 
 /** How many test scripts run against a package at once: on Pat's machine 4 was the sweet spot (8 was no faster). */
