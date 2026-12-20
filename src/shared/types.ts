@@ -1,4 +1,5 @@
 import type { PastedImage } from "./attachments";
+import type { MemoryLimitSettings } from "./memory-limits";
 /** Domain types shared by main, session host and renderer. All plain JSON. */
 
 /** Which repo a session changes. */
@@ -140,6 +141,8 @@ export interface Settings {
 	enterToSend?: boolean;
 	/** Settings → General: keep the computer from sleeping while agents are working (absent: yes). */
 	keepAwake?: boolean;
+	/** Settings → General → Memory: limits on what agents and the studio's jobs run (`memory-limits.ts`; absent: the defaults, on). */
+	memoryLimits?: Partial<MemoryLimitSettings>;
 	/** Settings → General → Remote access: the studio served to Pat's tailnet (`remote-server.ts`). Off when absent. */
 	remoteAccess?: RemoteAccessSettings;
 }

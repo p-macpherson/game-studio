@@ -12,6 +12,8 @@ import { withModelSettings } from "../shared/agent-models";
 import { AssetService, MODULES, safeJoin } from "./assets";
 import * as g from "./git";
 import { utilityHostLink } from "./host-link";
+import { applySliceLimits, scopesAvailable } from "./memory-limits";
+import { AGENTS_SLICE, commandScope, JOBS_SLICE, memoryLimits } from "../shared/memory-limits";
 import { createProject, forkProject, readProject, publishProject } from "./project";
 import { GenService, soundfontPath } from "./gen";
 import { RuntimeClient } from "./model-runtime";
@@ -117,6 +119,17 @@ async function main(): Promise<void> {
 	await app.whenReady();
 	// Sub-agents run side by side in the one session host, each maybe with a codemode script (Pi's default is 2 workers).
 	const host = await utilityHostLink(piDir, { PI_CODEMODE_MAX_WORKERS: "8", ...(process.env.GAME_STUDIO_FAUX === "1" ? { GAME_STUDIO_FAUX: "1" } : {}) });
+	// Memory limits (Settings → General → Memory, `memory-limits.ts`): every agent shell command and Blender job in a
+	// systemd scope of its own, all inside a slice with a total, so a runaway one is killed alone and the studio carries on.
+	const scopes = await scopesAvailable();
+	const memory = () => memoryLimits(settings.get().memoryLimits);
+	const applyMemoryLimits = async () => {
+		if (!scopes) return;
+		await applySliceLimits(memory());
+		await host.call("setCommandScope", commandScope(memory(), AGENTS_SLICE)).catch((err: Error) => console.error(`memory limits: ${err.message}`));
+	};
+	void applyMemoryLimits();
+	host.onRestart(() => void applyMemoryLimits()); // a new host starts with none
 	const cachedAgentTypes = agentTypeCache(join(appRoot, "agent-types"));
 	const agentTypes = () => withModelSettings(cachedAgentTypes(project?.path), settings.get().agentModels);
 	const genRoot = process.env.GAME_STUDIO_GEN ?? join(app.getPath("home"), ".local/share/game-studio/gen");
@@ -131,6 +144,7 @@ async function main(): Promise<void> {
 		fake: fakeGen,
 		runtime,
 		local: process.env.GAME_STUDIO_GEN_LOCAL === "1",
+		jobScope: () => (scopes ? commandScope(memory(), JOBS_SLICE) : null),
 	});
 	const pipeline = new ModelPipeline(gen);
 	// Decoding, mixing and encoding whole pieces happens in a worker thread, not on this one (the UI's and the game view's).
@@ -332,10 +346,12 @@ async function main(): Promise<void> {
 			// Only the repos' places change which sessions there are.
 			if (("engineRepo" in patch) || ("studioRepo" in patch) || ("worktreeRoot" in patch)) sessions.load();
 			if ("remoteAccess" in patch) await applyRemote();
+			if ("memoryLimits" in patch) await applyMemoryLimits();
 			return next;
 		},
 
 		"studio.awake": async () => awake.active,
+		"studio.memoryScopes": async () => scopes,
 		"project.current": async () => project,
 		"project.open": async (path) => {
 			const dir = path ?? (await pickFolder("Open game project"));

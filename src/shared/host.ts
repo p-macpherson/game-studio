@@ -1,5 +1,6 @@
 /** Protocol between the main process and the session host utility process. */
 import type { PastedImage } from "./attachments";
+import type { CommandScope } from "./memory-limits";
 import type { ContextUsage, LoginNotice, LoginPrompt, ModelInfo, ProviderInfo, ThinkingLevel } from "./types";
 
 export interface HostInfo {
@@ -71,6 +72,8 @@ export interface HostApi {
 	studioProgress(requestId: string, text: string): void;
 	/** Completes a pending `studio_request`. */
 	studioReply(requestId: string, ok: boolean, value: unknown): void;
+	/** How agents' shell commands run from now on: each in a memory-limited systemd scope, or as they are (null). */
+	setCommandScope(scope: CommandScope | null): void;
 }
 
 /** Studio services an agent's tools can call in the main process (`studio_request`). */

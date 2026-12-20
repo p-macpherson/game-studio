@@ -13,7 +13,9 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { BLENDER_JOBS, CPU_FAMILIES, FAMILY_OF, type GenComponent, type GenFamily, type GenJob, type GenJobKind, type GenStatus } from "../shared/gen";
 import type { StudioEvent } from "../shared/ipc";
+import { type CommandScope, oomNote, scopeUnit } from "../shared/memory-limits";
 import { GpuGuard } from "./gpu-guard";
+import { scoped, wasOomKilled } from "./memory-limits";
 import { remoteFor, runRemote } from "./gen-remote";
 import type { RemoteJob, RuntimeClient } from "./model-runtime";
 
@@ -49,6 +51,8 @@ export interface GenServiceDeps {
 	runtime?: RuntimeClient | null;
 	/** Run every job in this studio's own workers even when the runtime is up (a worker under development). */
 	local?: boolean;
+	/** How a Blender job runs: in a memory-limited scope of its own (`memory-limits.ts`), or as it is (absent or null). */
+	jobScope?(): CommandScope | null;
 	/** Overrides for tests. */
 	jobTimeoutMs?: number;
 	gpuPollMs?: number;
@@ -523,8 +527,15 @@ export class GenService {
 	private blender(job: GenJob, setCancel: (cancel: () => void) => void): Promise<Record<string, unknown>> {
 		return new Promise((resolve, reject) => {
 			const script = join(this.deps.codeDir, `blender/${job.kind}.py`);
-			const proc = spawn(this.deps.blender ?? "blender", ["-b", "--factory-startup", "--python", script, "--", JSON.stringify(job.params)]);
-			setCancel(() => proc.kill("SIGKILL"));
+			const scope = this.deps.jobScope?.() ?? null;
+			const unit = scopeUnit(`blender-${job.kind}`);
+			const [cmd, args] = scoped(this.deps.blender ?? "blender", ["-b", "--factory-startup", "--python", script, "--", JSON.stringify(job.params)], scope, unit);
+			const proc = spawn(cmd, args);
+			let cancelled = false;
+			setCancel(() => {
+				cancelled = true;
+				proc.kill("SIGKILL");
+			});
 			const log = this.logger("blender");
 			let result: Record<string, unknown> | null = null;
 			let lastError = "";
@@ -545,9 +556,12 @@ export class GenService {
 				});
 			}
 			proc.on("error", reject);
-			proc.on("close", (code) => {
-				if (result && code === 0) resolve(result);
-				else reject(new Error(`Blender ${job.kind} failed (exit ${code}): ${lastError || "see blender.log"}`));
+			proc.on("close", async (code, signal) => {
+				if (result && code === 0) return resolve(result);
+				if (scope && !cancelled && signal === "SIGKILL" && (await wasOomKilled(unit))) {
+					return reject(new Error(`Blender ${job.kind} failed: ${oomNote(scope, "The Blender job")}`));
+				}
+				reject(new Error(`Blender ${job.kind} failed (exit ${code ?? signal}): ${lastError || "see blender.log"}`));
 			});
 		});
 	}

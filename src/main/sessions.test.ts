@@ -8,6 +8,9 @@ import type { HostCore } from "../session-host/host-core";
 import { RESUME_NOTE, SessionService } from "./sessions";
 import { RETRY_NOTE } from "../shared/model-errors";
 import { inProcessHost, makeRepo, sh, tempDir, waitFor } from "./test-helpers";
+import { scopesAvailable } from "./memory-limits";
+
+const SCOPES = await scopesAvailable();
 
 const general: AgentTypeInfo = {
 	id: "general",
@@ -88,6 +91,24 @@ describe("SessionService", () => {
 		expect(sh(worktree, "status", "--porcelain", "--untracked-files=all")).not.toContain("attachments");
 		await expect(service.send(s.id, "x", undefined, [{ data: png, mimeType: "image/gif" }])).rejects.toThrow("paste a PNG, JPEG or WebP image");
 	});
+
+	// Needs a systemd user session: the commands run in real scopes.
+	it.runIf(SCOPES)("runs an agent's shell commands in a memory-limited scope, and says so when one goes over", async () => {
+		const scope = { slice: "gamestudiotest.slice", maxGB: 0.125, totalGB: 1 };
+		core.setCommandScope(scope);
+		const eat = "python3 -c 'import os; b = bytearray(os.urandom(1024 * 1024)) * 300'";
+		const s = await service.create({ agentType: "general", target: "project", model: "faux/echo", prompt: `tool bash ${JSON.stringify({ command: "cat /proc/self/cgroup" })}` });
+		await settled(s.id);
+		await service.send(s.id, `tool bash ${JSON.stringify({ command: eat })}`);
+		await settled(s.id);
+		const results = ((await service.messages(s.id)) as { role: string; content: { type: string; text?: string }[] }[])
+			.filter((m) => m.role === "toolResult")
+			.map((m) => m.content.map((c) => c.text ?? "").join(""));
+		expect(results[0]).toMatch(/\/gamestudiotest\.slice\/gamestudio-[^/]+\.scope/);
+		expect(results[1]).toContain("137");
+		expect(results[1]).toContain("This command was stopped by the studio: it went over its memory limit (0.125 GB for one command");
+		core.setCommandScope(null);
+	}, 20_000);
 
 	it("shows messages sent while the agent works until they're delivered, and takes one back out on request", async () => {
 		const s = await service.create({ agentType: "general", target: "project", model: "faux/echo", prompt: `tool bash ${JSON.stringify({ command: "sleep 2" })}` });

@@ -8,8 +8,10 @@ import type { AuthInteraction } from "@earendil-works/pi-ai";
 import {
 	type AgentSession,
 	createAgentSession,
+	createBashToolDefinition,
 	createCodemodeExtension,
 	DefaultResourceLoader,
+	defineTool,
 	ModelRuntime,
 	SessionManager,
 	SettingsManager,
@@ -17,6 +19,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import type { HostApi, HostEvent, HostInfo, PromptMode, QueuedMessages, SessionOpenSpec } from "../shared/host";
 import type { ContextUsage, ModelInfo, ProviderInfo } from "../shared/types";
+import { type CommandScope, scopedShellCommand, scopeUnit } from "../shared/memory-limits";
 import { MODEL_RETRY } from "../shared/model-errors";
 import { createFaux } from "./faux";
 import { studioTools } from "./studio-tools";
@@ -92,6 +95,8 @@ export class HostCore implements HostApi {
 	private readonly questions = new Map<string, Waiter>();
 	private readonly requests = new Map<string, Waiter<unknown> & { progress(text: string): void }>();
 	private nextRequest = 1;
+	/** Set by the main process (Settings → General → Memory); null: commands run as they are. */
+	private commandScope: CommandScope | null = null;
 
 	private constructor(
 		private readonly runtime: ModelRuntime,
@@ -237,6 +242,14 @@ export class HostCore implements HostApi {
 					});
 				}),
 		});
+		// Pi's bash tool with each command in a memory-limited scope of its own (`memory-limits.ts`): a command that runs
+		// away is killed by itself and the agent told why, instead of the machine running out of memory. Read per command,
+		// so a change in Settings applies to open sessions too. Replaces the built-in one by name (codemode calls it too).
+		const bash = defineTool(
+			createBashToolDefinition(spec.cwd, {
+				spawnHook: (ctx) => (this.commandScope ? { ...ctx, command: scopedShellCommand(ctx.command, this.commandScope, scopeUnit(spec.id)) } : ctx),
+			}),
+		);
 		const { session } = await createAgentSession({
 			cwd: spec.cwd,
 			agentDir: this.opts.agentDir,
@@ -246,7 +259,7 @@ export class HostCore implements HostApi {
 			resourceLoader: loader,
 			sessionManager,
 			settingsManager,
-			customTools: tools,
+			customTools: [bash, ...tools],
 		});
 		const events = throttleUpdates((event: { type: string }) => this.opts.post({ type: "session_event", id: spec.id, event: sanitize(event) }));
 		const stop = session.subscribe((event) => events.push(event));
@@ -354,6 +367,10 @@ export class HostCore implements HostApi {
 		this.requests.delete(requestId);
 		if (ok) r?.resolve(value);
 		else r?.reject(new Error(String(value)));
+	}
+
+	setCommandScope(scope: CommandScope | null): void {
+		this.commandScope = scope;
 	}
 
 	answerQuestion(_id: string, questionId: string, answer: string): void {
