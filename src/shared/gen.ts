@@ -169,6 +169,11 @@ export interface ModelManifest {
 	conceptSource?: ConceptRecord;
 	/** The file in source/ the model was last finalized from (relative to the model folder). */
 	source?: string;
+	/**
+	 * Set for a model an agent built in Blender rather than generated: its own mesh without a studio-made rig (relative
+	 * to the model folder), what rig_model and rig_prop start from. Updated whenever it's finalized from a new file.
+	 */
+	base?: string;
 	back?: string;
 	/** Metres; set when a 3D model is generated. */
 	height?: number;

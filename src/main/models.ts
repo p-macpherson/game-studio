@@ -161,7 +161,7 @@ export class ModelPipeline {
 		manifest.propRig = undefined;
 		manifest.clips = undefined;
 		manifest.bones = undefined;
-		return this.finalizeStep(ctx, manifest, await this.rigStep(ctx, manifest, this.unrigged(dir)));
+		return this.finalizeStep(ctx, manifest, await this.rigStep(ctx, manifest, this.unrigged(dir, manifest)));
 	}
 
 	/** A hinge rig for a prop (lid, door), with `open` and `close` clips. Replaces any rig the model had. */
@@ -171,7 +171,7 @@ export class ModelPipeline {
 		manifest.propRig = { split: p.split ?? 0.6, hinge: p.hinge ?? "back", angle: p.angle ?? 100 };
 		manifest.clips = undefined;
 		manifest.bones = undefined;
-		return this.finalizeStep(ctx, manifest, await this.propRigStep(ctx, manifest, this.unrigged(dir)));
+		return this.finalizeStep(ctx, manifest, await this.propRigStep(ctx, manifest, this.unrigged(dir, manifest)));
 	}
 
 	/**
@@ -186,10 +186,25 @@ export class ModelPipeline {
 		return { ...(await this.finalizeStep(ctx, manifest, result)), bones: manifest.bones, clips: manifest.clips };
 	}
 
-	async finalize(ctx: PipelineContext, p: { model: string; from?: string; height?: number }) {
-		const { dir, manifest } = this.existing(ctx, p.model);
+	/**
+	 * Re-exports a model, or makes a new one from a mesh an agent built in Blender: with no model.json yet, `from` and
+	 * `height` are needed, and the model is recorded as made by hand (`base`: what rig_model and rig_prop start from).
+	 */
+	async finalize(ctx: PipelineContext, p: { model: string; from?: string; height?: number; description?: string }) {
+		const dir = this.dir(ctx, p.model);
+		let manifest = this.manifest(ctx, p.model);
+		if (!manifest) {
+			if (!p.from || !p.height) throw new Error(`No model "${p.model}" yet: to make it from your own mesh, pass \`from\` (the .glb you exported, in ${MODELS_DIR}/${p.model}/source/) and \`height\` in metres`);
+			manifest = { name: p.model, description: p.description, height: p.height, textured: false, rigged: false, steps: [] };
+		}
 		if (p.height) manifest.height = p.height;
+		if (p.description) manifest.description = p.description;
 		const from = p.from ? this.input(ctx, p.from) : this.latestSource(dir, manifest);
+		const handMade = !this.generatedBase(dir);
+		// A hand-made model's own edits are its new base, unless it's a rig the studio made from that base.
+		if (handMade && p.from && !from.startsWith(join(dir, "source/prop-rig.glb")) && !from.startsWith(join(dir, "source/rigged.glb"))) {
+			manifest.base = relative(dir, from);
+		}
 		return this.finalizeStep(ctx, manifest, from);
 	}
 
@@ -242,10 +257,20 @@ export class ModelPipeline {
 		return out;
 	}
 
-	/** The newest mesh without a rig: textured if there is one, else the bare shape. */
-	private unrigged(dir: string): string {
+	/** The generated mesh without a rig: textured if there is one, else the bare shape; null for a model made by hand. */
+	private generatedBase(dir: string): string | null {
 		const textured = join(dir, "source/textured.glb");
-		return existsSync(textured) ? textured : join(dir, "source/shape.glb");
+		if (existsSync(textured)) return textured;
+		const shape = join(dir, "source/shape.glb");
+		return existsSync(shape) ? shape : null;
+	}
+
+	/** The newest mesh without a rig: the generated one, or a hand-made model's `base`. */
+	private unrigged(dir: string, manifest: ModelManifest): string {
+		const generated = this.generatedBase(dir);
+		if (generated) return generated;
+		if (manifest.base && existsSync(join(dir, manifest.base))) return join(dir, manifest.base);
+		throw new Error(`"${manifest.name}" has no mesh to rig: no generated shape in source/, and no hand-made base (finalize_model with \`from\` records one)`);
 	}
 
 	private async rigStep(ctx: PipelineContext, manifest: ModelManifest, from: string): Promise<string> {
@@ -270,6 +295,8 @@ export class ModelPipeline {
 		this.record(manifest, "finalize", stats);
 		manifest.source = relative(dir, from);
 		manifest.stats = { ...stats, mesh: undefined, thumbnail: undefined };
+		// A hand-made model may come with a skeleton of its own.
+		if (manifest.base && !manifest.rig) manifest.rigged = typeof stats.bones === "number" && stats.bones > 0;
 		this.writeManifest(ctx, manifest);
 		return { manifest, glb: this.rel(ctx, glb), thumbnail: this.rel(ctx, thumbnail) };
 	}
@@ -282,7 +309,9 @@ export class ModelPipeline {
 			onProgress: (job) => {
 				if (job.status === "running" && ctx.onJob) ctx.onJob(job);
 				const text = `${label}: ${job.progress?.message ?? job.status}`;
-				if (text !== last) ctx.progress?.((last = text));
+				if (text === last) return;
+				last = text;
+				ctx.progress?.(text);
 			},
 		});
 	}
@@ -290,11 +319,15 @@ export class ModelPipeline {
 	private record(manifest: ModelManifest, kind: GenJobKind, r: Record<string, unknown>): void {
 		manifest.steps.push({
 			kind,
-			model: typeof r.model === "string" ? r.model : kind === "finalize" ? "blender" : undefined,
+			model: typeof r.model === "string" ? r.model : this.defaultModel(kind),
 			seed: typeof r.seed === "number" ? r.seed : undefined,
 			seconds: typeof r.seconds === "number" ? r.seconds : undefined,
 			at: new Date().toISOString(),
 		});
+	}
+
+	private defaultModel(kind: GenJobKind): string | undefined {
+		return kind === "finalize" ? "blender" : undefined;
 	}
 
 	private existing(ctx: PipelineContext, name: string): { dir: string; manifest: ModelManifest } {
@@ -322,7 +355,7 @@ export class ModelPipeline {
 	/** Copies the concept used for a model into its concepts/ folder (unless it's already there). */
 	private keepConcept(dir: string, image: string, name: string): string {
 		const concepts = join(dir, "concepts");
-		if (image.startsWith(concepts + "/")) return relative(dir, image);
+		if (image.startsWith(`${concepts}/`)) return relative(dir, image);
 		mkdirSync(concepts, { recursive: true });
 		const target = join(concepts, `${name}${image.slice(image.lastIndexOf("."))}`);
 		copyFileSync(image, target);

@@ -16,7 +16,9 @@ If there is none, propose one in your report rather than inventing it silently.
 ## Getting art made
 - **A new model:** usually concepts first. The Concept Artist makes and iterates concept images; then the 3D
   Modeller turns the chosen one into a model (give it the concept's path). Skip the concepts when the request is
-  simple or the user says so: the 3D Modeller can work straight from a description.
+  simple or the user says so: the 3D Modeller can work straight from a description. The 3D Modeller chooses
+  between generating a model and building it in Blender (geometric, hard-surface and modular pieces, low-poly
+  styles); say in the brief when exact sizes matter or pieces must fit together on a grid, and give the grid.
 - **Images for planning** (concept art of characters and places, map designs, UI mockups, mood boards,
   storyboards): the Concept Artist makes them into the project's Images (`assets/images/`, in folders by kind and
   subject). Brief it with what each is for and who looks at it; it files them.

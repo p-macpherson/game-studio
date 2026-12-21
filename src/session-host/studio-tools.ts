@@ -381,11 +381,14 @@ export function studioTools(ctx: StudioToolContext) {
 			label: "Finalize 3D model",
 			description:
 				"Re-run the engine-ready export for a model, e.g. after you edited it in Blender: pass `from` (a repo-relative .glb you exported, ideally in the model's source/ folder). " +
-				"Welds, scales to `height` (default: the model's current height), enforces the vertex limit, exports <model>.glb and renders the thumbnail.",
+				"Also makes a new model from a mesh you built in Blender: with no model.json yet, pass `from` (assets/models/<model>/source/<file>.glb) and `height`; " +
+				"rig_model and rig_prop then start from that mesh. " +
+				"Welds, scales to `height` (default: the model's current height), enforces the vertex limit, exports <model>.glb, renders the thumbnail and writes model.json.",
 			parameters: Type.Object({
 				model: MODEL_NAME,
 				from: Type.Optional(Type.String()),
-				height: Type.Optional(Type.Number()),
+				height: Type.Optional(Type.Number({ description: "Height in metres in the game world (needed for a new model)" })),
+				description: Type.Optional(Type.String()),
 			}),
 			execute: generation("finalize_model"),
 		}),

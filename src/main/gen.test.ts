@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync, utimesSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, utimesSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -227,6 +227,41 @@ describe.skipIf(!hasBlender)("ModelPipeline", () => {
 		await pipeline.retexture(ctx, { model: "chest", image: "assets/models/chest/concepts/chest-1.png" });
 		expect(read("chest")).toMatchObject({ rig: "prop", stats: { bones: 2, animations: ["close", "open"] } });
 	}, 120_000);
+
+	it("makes a model from a mesh an agent built in Blender, and rigs it as a prop from that mesh", async () => {
+		const { gen } = service();
+		const pipeline = new ModelPipeline(gen);
+		const ctx = { cwd: tempDir() };
+		const dir = join(ctx.cwd, "assets/models/kit/wall");
+		const read = () => JSON.parse(readFileSync(join(dir, "model.json"), "utf8")) as ModelManifest;
+		mkdirSync(join(dir, "source"), { recursive: true });
+		copyFileSync(resolve("gen/workers/fixtures/cube.glb"), join(dir, "source/built.glb"));
+
+		await expect(pipeline.finalize(ctx, { model: "kit/wall" })).rejects.toThrow(/No model "kit\/wall" yet/);
+		await expect(pipeline.finalize(ctx, { model: "kit/wall", from: "assets/models/kit/wall/source/built.glb" })).rejects.toThrow(/height/);
+		const made = await pipeline.finalize(ctx, { model: "kit/wall", from: "assets/models/kit/wall/source/built.glb", height: 3, description: "a wall piece" });
+		expect(made.glb).toBe("assets/models/kit/wall/wall.glb");
+		expect(read()).toMatchObject({ name: "kit/wall", description: "a wall piece", height: 3, base: "source/built.glb", source: "source/built.glb", textured: false, rigged: false });
+		expect(read().steps.map((s) => s.kind)).toEqual(["finalize"]);
+		expect((read().stats?.size as number[])[1]).toBeCloseTo(3, 2);
+		expect(existsSync(join(dir, "thumbnail.png"))).toBe(true);
+
+		// A hinge cut from the built mesh; finalizing again keeps the hand-made base (the rig isn't a new base).
+		await pipeline.rigProp(ctx, { model: "kit/wall", hinge: "left" });
+		expect(read()).toMatchObject({ rig: "prop", rigged: true, base: "source/built.glb", stats: { animations: ["close", "open"] } });
+		await pipeline.finalize(ctx, { model: "kit/wall", from: "assets/models/kit/wall/source/prop-rig.glb" });
+		expect(read()).toMatchObject({ base: "source/built.glb", rigged: true });
+
+		// A rebuilt mesh becomes the new base; without a rig of the studio's, `rigged` follows the file's own bones.
+		const plain = join(ctx.cwd, "assets/models/plain");
+		mkdirSync(join(plain, "source"), { recursive: true });
+		copyFileSync(resolve("gen/workers/fixtures/biped.glb"), join(plain, "source/built.glb"));
+		await pipeline.finalize(ctx, { model: "plain", from: "assets/models/plain/source/built.glb", height: 1.8 });
+		expect(JSON.parse(readFileSync(join(plain, "model.json"), "utf8"))).toMatchObject({ base: "source/built.glb", rigged: true });
+		copyFileSync(resolve("gen/workers/fixtures/cube.glb"), join(plain, "source/built-2.glb"));
+		await pipeline.finalize(ctx, { model: "plain", from: "assets/models/plain/source/built-2.glb" });
+		expect(JSON.parse(readFileSync(join(plain, "model.json"), "utf8"))).toMatchObject({ base: "source/built-2.glb", rigged: false });
+	}, 60_000);
 
 	// Needs the animation library gen/setup.sh downloads (6.7 MB, CC0); skipped on a machine without it.
 	const library = join(homedir(), ".local/share/game-studio/gen/models/animations/universal-animation-library/AnimationLibrary_Godot_Standard.glb");

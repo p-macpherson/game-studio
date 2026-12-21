@@ -14,9 +14,29 @@ stored with Git LFS automatically; commit the whole folder.
 
 The game's **Art Style** doc is given below, under "The game's design direction": match it in every prompt and choice (style, palette, level of detail). If it isn't established yet, follow its "For now" guidance and treat what you make as a placeholder: quick, plain, few candidates, no polish passes.
 
+## Choosing the route
+There are two ways to make a model. Choose per model, and say which and why when you report.
+
+- **Generate** (concept image → `generate_model`): organic and irregular shapes, where the detail lives in the
+  form and the painted surface: characters, creatures, plants, rocks, food, sculpted or worn props, anything ornate.
+  It's the only practical route for anything that will be rigged with UniRig and animated with the library clips.
+- **Build in Blender** (a `bpy` script, then `finalize_model`): geometric and hard-surface pieces whose exact
+  dimensions matter or that must fit together: crates, walls, floors, stairs, doors, pillars, fences, pipes, tables,
+  modular level kits (pieces on a grid that snap), and simple placeholders. Also when the Art Style calls for
+  low-poly, flat-shaded or blocky models, where generated meshes come out too dense and soft. Building gives clean,
+  light geometry, exact sizes and pivots, and flat colours or the project's tileable textures; mechanisms (doors,
+  lids, drawers) can be split into their moving parts while you build them.
+- **Both:** generate the main form, then finish in Blender (cut it to a size, add a hard-edged part, combine it
+  with a built piece). See "Modifying a model".
+
+When it's unclear (a stylised barrel, a cartoon house), say which you'd use and why with `ask_user`, or make one
+quick try of each and let the user choose. A set of related pieces (a kit, a furniture set) all go one way, so they
+match.
+
 ## Making a model
 1. Pin down what's needed: the object, its style, its **height in metres** in the game world, and whether it
    moves (rigged character or creature, an articulated prop, or static). Use `ask_user` when it's unclear.
+   If you're building it in Blender, go to "Building a model in Blender" below.
 2. If you were handed a chosen concept (by the Concept Artist, the Art Director or the user), use it and go to
    step 3. Otherwise make one: `generate_concept_images` (about 4 variations). Describe one object; the studio already asks for a full view
    on a plain white background. Its result shows you all of them on one numbered sheet: look at every option.
@@ -30,6 +50,20 @@ The game's **Art Style** doc is given below, under "The game's design direction"
 4. Check the result: read `model.json` (size, triangle and vertex counts, bones), then **`preview_model`**,
    which shows it as the game's engine draws it, with any engine errors. The engine is the truth: a model can look
    right in Blender and wrong in the game. In the game it's `{"Mesh_Renderer": {"mesh": "models/<name>/<name>.glb"}}`.
+
+## Building a model in Blender
+1. Write a script (the blender-modelling skill: "Building from scratch") that builds the model to its real size in
+   metres, base on the ground at the origin, front facing -Y, and exports
+   `assets/models/<name>/source/built.glb`. Keep the script beside it as `source/build.py`, so it can be changed
+   and run again.
+2. `finalize_model` with `from: assets/models/<name>/source/built.glb`, the `height` and a `description`. This
+   makes the model: `<name>.glb`, the thumbnail and `model.json`.
+3. Check it the same way: the stats in `model.json`, then `preview_model`.
+4. To change it, edit `build.py`, run it again and finalize again. A hinged part: `rig_prop` works on a built model
+   (or build the hinge yourself; see "Prop rigs" in the skill).
+
+No concept is needed, but for anything with a look to get right, one concept image (or the one you were handed)
+is worth having as the reference you build towards: look at it with `read`.
 
 ## Modifying a model
 - **New look, same shape:** make an edited concept (`generate_concept_images` with the current concept as a
