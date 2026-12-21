@@ -7,7 +7,8 @@ params: {in, out, split?: 0..1 (default 0.6), hinge?: "back"|"front"|"left"|"rig
   each piece rigidly to its bone.
 - Adds clips `open` (closed -> open over 1 s) and `close` (the reverse); the lid always swings upwards.
 Generated meshes are one closed piece, so both sides of the cut are capped with flat faces (untextured: they
-take the texture's corner colour).
+take the colour of the texture around the cut, or of a plain material). A model built in parts (several mesh
+objects) is joined into one first.
 Prints "RESULT: {json}".
 """
 import json
@@ -31,12 +32,19 @@ scene.render.fps = FPS
 if any(o.type == "ARMATURE" for o in scene.objects):
     raise SystemExit("the model already has a skeleton; regenerate it unrigged (or remove the rig) first")
 meshes = [o for o in scene.objects if o.type == "MESH"]
-if len(meshes) != 1:
-    raise SystemExit(f"expected one mesh, found {len(meshes)}")
+if not meshes:
+    raise SystemExit("the model has no mesh")
 ob = meshes[0]
 bpy.context.view_layer.objects.active = ob
-ob.select_set(True)
+for o in meshes:
+    o.select_set(True)
+# Parented parts (a glTF node tree) keep their place once their transforms are applied and the parents cleared.
+bpy.ops.object.parent_clear(type="CLEAR_KEEP_TRANSFORM")
 bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+if len(meshes) > 1:
+    bpy.ops.object.join()
+for o in [o for o in scene.objects if o.type == "EMPTY"]:
+    bpy.data.objects.remove(o)
 
 corners = [Vector(c) for c in ob.bound_box]
 lo = Vector((min(c.x for c in corners), min(c.y for c in corners), min(c.z for c in corners)))
@@ -77,6 +85,10 @@ material = ob.data.materials[0] if ob.data.materials else None
 image = None
 if material and material.use_nodes:
     image = next((n.image for n in material.node_tree.nodes if n.type == "TEX_IMAGE" and n.image), None)
+if material and material.use_nodes and not image:
+    bsdf = next((n for n in material.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+    if bsdf and not bsdf.inputs["Base Color"].is_linked:
+        cap_colour = (*[c * 0.7 for c in bsdf.inputs["Base Color"].default_value[:3]], 1.0)
 if image and rim_uvs:
     w, h = image.size
     pixels = image.pixels[:]

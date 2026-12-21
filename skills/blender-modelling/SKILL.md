@@ -11,9 +11,11 @@ spawn the model in the engine and take a screenshot.
 ## Conventions
 - glTF is Y-up and Blender is Z-up; the importer and exporter convert. In Blender, the model's front faces
   **-Y** (glTF +Z, the engine's forward). Metres throughout.
-- Work from a model's latest `source/` mesh (`rigged.glb`, `textured.glb` or `shape.glb`), write your result to
+- Work from the model's `base` in `model.json` (its newest mesh without a skeleton), write your result to
   `source/edited.glb`, then call the `finalize_model` tool with `from: source/edited.glb`. Finalize welds,
-  scales, enforces the engine's vertex limit and renders the thumbnail.
+  scales, enforces the engine's vertex limit and renders the thumbnail. A result without a skeleton becomes the
+  new `base` and leaves the model unrigged: rig it again with the tools, which start from it. To keep an
+  existing rig instead, edit the rigged file (`source` in `model.json`) and export with its skeleton.
 - Never write meshes with more than 65,535 vertices per primitive (the engine uses 16-bit indices). Before
   exporting, clear custom split normals, or the exporter splits every vertex per triangle corner.
 

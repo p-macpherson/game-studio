@@ -67,12 +67,17 @@ is worth having as the reference you build towards: look at it with `read`.
 
 ## Modifying a model
 - **New look, same shape:** make an edited concept (`generate_concept_images` with the current concept as a
-  reference), then `retexture_model`.
+  reference), then `retexture_model`. It paints the *generated* shape: Blender edits made since are left behind
+  (its result says so), so make them again afterwards.
 - **Different shape:** generate a new concept and run `generate_model` again (same name replaces it).
 - **Precise changes** (proportions, removing or adding a part, recolouring a material, combining models):
-  edit in Blender with a script (`blender -b --python edit.py`). Start from the model's latest `source/` mesh,
-  export to `source/edited.glb`, then `finalize_model` with `from: source/edited.glb`. Generative models can't
-  make precise edits; Blender can.
+  edit in Blender with a script (`blender -b --python edit.py`). Start from the model's `base` in `model.json`
+  (its newest mesh without a skeleton), export to `source/edited.glb`, then `finalize_model` with
+  `from: source/edited.glb`. Generative models can't make precise edits; Blender can.
+- **Edits and rigs:** a mesh you finalize without a skeleton becomes the model's new `base`, and leaves it
+  unrigged: run `rig_model`, `rig_prop` or `animate_model` again, and they start from your edit. So edit the
+  unrigged mesh and rig afterwards. Editing a rigged file and keeping its skeleton also works (small changes
+  that don't move the joints), but then a later `rig_model` or `rig_prop` starts from the base, not your edit.
 
 ## Rigging and animation
 - **Characters and creatures:** `rig: true` (or `rig_model`) gives a skeleton and skin weights (UniRig), lightly

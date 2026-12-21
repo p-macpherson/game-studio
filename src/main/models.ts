@@ -140,19 +140,25 @@ export class ModelPipeline {
 			this.record(manifest, "texture", await this.step(ctx, "texture", `Texture for ${p.model}`, { mesh: shape, image, out: textured }));
 			latest = textured;
 		}
+		manifest.base = relative(dir, latest);
 		if (p.rig) latest = await this.rigStep(ctx, manifest, latest);
 		return this.finalizeStep(ctx, manifest, latest);
 	}
 
 	async retexture(ctx: PipelineContext, p: { model: string; image: string }) {
 		const { dir, manifest } = this.existing(ctx, p.model);
+		if (!existsSync(join(dir, "source/shape.glb"))) throw new Error(`"${p.model}" wasn't generated (no source/shape.glb), so it can't be re-textured: change its materials in Blender`);
 		const image = this.input(ctx, p.image);
 		manifest.concept = this.keepConcept(dir, image, "concept");
 		manifest.conceptSource = this.conceptSource(dir, image);
 		const textured = join(dir, "source/textured.glb");
 		this.record(manifest, "texture", await this.step(ctx, "texture", `Texture for ${p.model}`, { mesh: join(dir, "source/shape.glb"), image, out: textured }));
 		manifest.textured = true;
-		return this.remakeRig(ctx, manifest, textured);
+		// Painted onto the generated shape: Blender edits since are left behind (the result says so).
+		const edited = manifest.base && !["source/shape.glb", "source/textured.glb"].includes(manifest.base) ? manifest.base : undefined;
+		manifest.base = "source/textured.glb";
+		const result = await this.remakeRig(ctx, manifest, textured);
+		return edited ? { ...result, note: `Painted onto the generated shape: the edits in ${edited} aren't in it. Make them again in Blender if they're still wanted.` } : result;
 	}
 
 	async rig(ctx: PipelineContext, p: { model: string }) {
@@ -188,7 +194,8 @@ export class ModelPipeline {
 
 	/**
 	 * Re-exports a model, or makes a new one from a mesh an agent built in Blender: with no model.json yet, `from` and
-	 * `height` are needed, and the model is recorded as made by hand (`base`: what rig_model and rig_prop start from).
+	 * `height` are needed. A mesh without a skeleton becomes the model's `base` (finalizeStep), which rig_model and
+	 * rig_prop start from, so an agent's edits survive rigging.
 	 */
 	async finalize(ctx: PipelineContext, p: { model: string; from?: string; height?: number; description?: string }) {
 		const dir = this.dir(ctx, p.model);
@@ -200,11 +207,6 @@ export class ModelPipeline {
 		if (p.height) manifest.height = p.height;
 		if (p.description) manifest.description = p.description;
 		const from = p.from ? this.input(ctx, p.from) : this.latestSource(dir, manifest);
-		const handMade = !this.generatedBase(dir);
-		// A hand-made model's own edits are its new base, unless it's a rig the studio made from that base.
-		if (handMade && p.from && !from.startsWith(join(dir, "source/prop-rig.glb")) && !from.startsWith(join(dir, "source/rigged.glb"))) {
-			manifest.base = relative(dir, from);
-		}
 		return this.finalizeStep(ctx, manifest, from);
 	}
 
@@ -265,12 +267,16 @@ export class ModelPipeline {
 		return existsSync(shape) ? shape : null;
 	}
 
-	/** The newest mesh without a rig: the generated one, or a hand-made model's `base`. */
+	/**
+	 * What rigging starts from: the newest mesh without a skeleton (`base`: an agent's edit, a built model, or the
+	 * generated mesh). Manifests from before `base`: the file last finalized if it had no bones, else the generated mesh.
+	 */
 	private unrigged(dir: string, manifest: ModelManifest): string {
+		const older = manifest.source && manifest.stats?.bones === 0 ? manifest.source : undefined;
+		for (const f of [manifest.base, older]) if (f && existsSync(join(dir, f))) return join(dir, f);
 		const generated = this.generatedBase(dir);
 		if (generated) return generated;
-		if (manifest.base && existsSync(join(dir, manifest.base))) return join(dir, manifest.base);
-		throw new Error(`"${manifest.name}" has no mesh to rig: no generated shape in source/, and no hand-made base (finalize_model with \`from\` records one)`);
+		throw new Error(`"${manifest.name}" has no mesh to rig: no mesh without a skeleton in source/ (finalize_model with \`from\` records one)`);
 	}
 
 	private async rigStep(ctx: PipelineContext, manifest: ModelManifest, from: string): Promise<string> {
@@ -295,8 +301,13 @@ export class ModelPipeline {
 		this.record(manifest, "finalize", stats);
 		manifest.source = relative(dir, from);
 		manifest.stats = { ...stats, mesh: undefined, thumbnail: undefined };
-		// A hand-made model may come with a skeleton of its own.
-		if (manifest.base && !manifest.rig) manifest.rigged = typeof stats.bones === "number" && stats.bones > 0;
+		const boned = typeof stats.bones === "number" && stats.bones > 0;
+		// A mesh without a skeleton is what any later rig starts from, and leaves the model unrigged until rigged again.
+		if (!boned) {
+			manifest.base = relative(dir, from);
+			manifest.rig = manifest.propRig = manifest.bones = manifest.clips = undefined;
+		}
+		manifest.rigged = boned;
 		this.writeManifest(ctx, manifest);
 		return { manifest, glb: this.rel(ctx, glb), thumbnail: this.rel(ctx, thumbnail) };
 	}

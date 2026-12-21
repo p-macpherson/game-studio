@@ -252,16 +252,68 @@ describe.skipIf(!hasBlender)("ModelPipeline", () => {
 		await pipeline.finalize(ctx, { model: "kit/wall", from: "assets/models/kit/wall/source/prop-rig.glb" });
 		expect(read()).toMatchObject({ base: "source/built.glb", rigged: true });
 
-		// A rebuilt mesh becomes the new base; without a rig of the studio's, `rigged` follows the file's own bones.
+		// A built mesh with a skeleton of its own is rigged and isn't a base; a rebuilt one without becomes the base.
 		const plain = join(ctx.cwd, "assets/models/plain");
+		const readPlain = () => JSON.parse(readFileSync(join(plain, "model.json"), "utf8")) as ModelManifest;
 		mkdirSync(join(plain, "source"), { recursive: true });
 		copyFileSync(resolve("gen/workers/fixtures/biped.glb"), join(plain, "source/built.glb"));
 		await pipeline.finalize(ctx, { model: "plain", from: "assets/models/plain/source/built.glb", height: 1.8 });
-		expect(JSON.parse(readFileSync(join(plain, "model.json"), "utf8"))).toMatchObject({ base: "source/built.glb", rigged: true });
+		expect(readPlain()).toMatchObject({ rigged: true });
+		expect(readPlain().base).toBeUndefined();
+		await expect(pipeline.rigProp(ctx, { model: "plain" })).rejects.toThrow(/no mesh without a skeleton/);
+		await expect(pipeline.retexture(ctx, { model: "plain", image: "assets/models/plain/source/built.glb" })).rejects.toThrow(/wasn't generated/);
 		copyFileSync(resolve("gen/workers/fixtures/cube.glb"), join(plain, "source/built-2.glb"));
 		await pipeline.finalize(ctx, { model: "plain", from: "assets/models/plain/source/built-2.glb" });
-		expect(JSON.parse(readFileSync(join(plain, "model.json"), "utf8"))).toMatchObject({ base: "source/built-2.glb", rigged: false });
+		expect(readPlain()).toMatchObject({ base: "source/built-2.glb", rigged: false });
 	}, 60_000);
+
+	it("rigs a generated model from an agent's Blender edit (built in parts), and a re-texture says it left the edit behind", async () => {
+		const { gen } = service();
+		const pipeline = new ModelPipeline(gen);
+		const ctx = { cwd: tempDir() };
+		const dir = join(ctx.cwd, "assets/models/chest");
+		const read = () => JSON.parse(readFileSync(join(dir, "model.json"), "utf8")) as ModelManifest;
+		/** Width over depth, in glTF axes ([x, height, depth]). */
+		const aspect = () => {
+			const [x, , z] = read().stats?.size as number[];
+			return Math.round((x / z) * 10) / 10;
+		};
+		const { images } = await pipeline.concepts(ctx, { model: "chest", prompt: "a chest", count: 1, seed: 1 });
+		await pipeline.generate(ctx, { model: "chest", image: images[0], height: 0.6 });
+		expect(read().base).toBe("source/textured.glb");
+		expect(aspect()).toBe(1);
+
+		// The edit: a base and a lid, two boxes twice as wide as deep, as separate objects.
+		const edit = `
+import bpy, sys
+bpy.ops.wm.read_factory_settings(use_empty=True)
+for z in (0.25, 0.75):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, z)); bpy.context.object.scale = (2, 1, 0.5)
+    m = bpy.data.materials.new("wood"); m.use_nodes = True; bpy.context.object.data.materials.append(m)
+bpy.ops.export_scene.gltf(filepath=sys.argv[-1], export_format="GLB")`;
+		execFileSync("blender", ["-b", "--factory-startup", "--python-expr", edit, "--", join(dir, "source/edited.glb")], { stdio: "ignore" });
+		await pipeline.finalize(ctx, { model: "chest", from: "assets/models/chest/source/edited.glb" });
+		expect(read()).toMatchObject({ base: "source/edited.glb", source: "source/edited.glb", rigged: false });
+		expect(aspect()).toBe(2);
+
+		await pipeline.rigProp(ctx, { model: "chest", split: 0.5 });
+		expect(read()).toMatchObject({ rig: "prop", rigged: true, base: "source/edited.glb", stats: { animations: ["close", "open"] } });
+		expect(aspect()).toBe(2);
+		expect(facesOnBothBones(join(dir, "chest.glb"))).toBe(0);
+		// Finalizing the rig again doesn't make it the base.
+		await pipeline.finalize(ctx, { model: "chest" });
+		expect(read()).toMatchObject({ base: "source/edited.glb", rig: "prop" });
+
+		// A re-texture paints the generated shape again: the prop rig is remade on it, and the result says the edit is gone.
+		const retextured = (await pipeline.retexture(ctx, { model: "chest", image: images[0] })) as { note?: string };
+		expect(retextured.note).toMatch(/edits in source\/edited.glb aren't in it/);
+		expect(read()).toMatchObject({ base: "source/textured.glb", rig: "prop" });
+		expect(aspect()).toBe(1);
+		// Finalizing an unrigged mesh over a rigged model leaves it unrigged until it's rigged again.
+		await pipeline.finalize(ctx, { model: "chest", from: "assets/models/chest/source/edited.glb" });
+		expect(read()).toMatchObject({ base: "source/edited.glb", rigged: false });
+		expect(read().rig).toBeUndefined();
+	}, 120_000);
 
 	// Needs the animation library gen/setup.sh downloads (6.7 MB, CC0); skipped on a machine without it.
 	const library = join(homedir(), ".local/share/game-studio/gen/models/animations/universal-animation-library/AnimationLibrary_Godot_Standard.glb");

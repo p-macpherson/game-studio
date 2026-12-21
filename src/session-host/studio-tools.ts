@@ -151,14 +151,18 @@ export function studioTools(ctx: StudioToolContext) {
 		defineTool({
 			name: "retexture_model",
 			label: "Re-texture 3D model",
-			description: "Paint a new texture onto an existing model's shape from a (new or edited) concept image, then re-rig if it was rigged and finalize.",
+			description:
+				"Paint a new texture onto a generated model's shape from a (new or edited) concept image, then re-rig if it was rigged and finalize. " +
+				"It starts from the generated shape: Blender edits made since are left behind (the result says so). Not for models built in Blender.",
 			parameters: Type.Object({ model: MODEL_NAME, image: Type.String({ description: "Repo-relative concept image" }) }),
 			execute: generation("retexture_model"),
 		}),
 		defineTool({
 			name: "rig_model",
 			label: "Rig 3D model",
-			description: "Add a skeleton and skin weights to an existing model with UniRig (characters and creatures), then finalize.",
+			description:
+				"Add a skeleton and skin weights to an existing model with UniRig (characters and creatures), then finalize. " +
+				"Starts from the model's `base` (its newest mesh without a skeleton: your Blender edit if you finalized one).",
 			parameters: Type.Object({ model: MODEL_NAME }),
 			execute: generation("rig_model"),
 		}),
@@ -167,7 +171,8 @@ export function studioTools(ctx: StudioToolContext) {
 			label: "Rig a prop",
 			description:
 				"Give a prop a hinge (a chest lid, a door, a hatch): the mesh is cut at `split` of its height (the part above moves), both sides are capped, " +
-				"a `lid` bone is hinged on the `hinge` side, and clips `open` and `close` are added. Replaces any rig the model had. Check it with preview_model.",
+				"a `lid` bone is hinged on the `hinge` side, and clips `open` and `close` are added. Replaces any rig the model had. " +
+				"Starts from the model's `base` (its newest mesh without a skeleton: your Blender edit, or a model you built, in one piece or several). Check it with preview_model.",
 			parameters: Type.Object({
 				model: MODEL_NAME,
 				split: Type.Optional(Type.Number({ description: "Where the moving part starts, as a fraction of the height (default 0.6)" })),
