@@ -720,6 +720,11 @@ function createWindow(): void {
 		const choice = dialog.showMessageBoxSync(win, { type: "warning", title: "Game Studio", message: warning.message, detail: warning.detail, buttons: ["Keep working", "Quit anyway"], defaultId: 0, cancelId: 0, noLink: true });
 		if (choice === 0) e.preventDefault();
 	});
+	// Shutdown carries on after the window has gone (window-all-closed waits for the model workers, and closing the
+	// runtime's socket emits gen_changed): sending to a destroyed window throws "Object has been destroyed".
+	win.on("closed", () => {
+		win = null;
+	});
 	if (STARTUP_CHECK) startupCheck(win);
 	if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL);
 	else void win.loadFile(join(import.meta.dirname, "../renderer/index.html"));
