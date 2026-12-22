@@ -42,6 +42,7 @@ void surface(inout Surface s) {
 | `noise(vec2)`, `fbm(vec2)` | Smooth value noise, 0..1 (`fbm`: four octaves) |
 | `fresnel(s, power)` | 0 facing the camera, 1 at grazing angles |
 | `depth_fade(s, metres)` | 0 where the surface meets what's behind it, 1 at that distance or more: soft shores, foam rings, fog that doesn't cut. **Transparent materials only** |
+| `sun_shadow(s)`, `sun_shadow_at(position)` | How much of the sun reaches the surface (filtered, exactly the engine's own shadow), or any point of the world (one lookup, for marching through sunlit dust): 0..1, 1 without a shadowed sun. For glow only where the sun falls. Never read `shadowMap` yourself. In engines since 23 December 2026: `grep -rl sun_shadow engine/docs` finds it, otherwise do without |
 | `sample_normal(uv)` | The material's normal map at `uv`, in tangent space (flat when it has none). Never sample `texture2` yourself: compressed normal maps hold only x and y, and this works out z |
 | `// @param <kind> <name> = <default> [min, max]` | A uniform the studio builds a control for. Kinds `float`, `vec2`, `vec3`, `vec4`, `color` (`#rrggbb`, sRGB; the shader gets linear), `texture` (an asset path; `sampler2D`). Up to 8, at most 4 textures. Names are GLSL identifiers, not starting `u_` or `gl_` |
 | `// @bounds <metres>` | How far `vertex()` can move a vertex: widens culling so a swaying tree doesn't vanish at the screen's edge |
@@ -59,6 +60,8 @@ A material names the shader and sets its params; anything unset uses the default
 - One wind shader on many plants: they all share it, and copies of a model with the same material draw instanced
   (one draw call), so a hundred tufts cost little. Give neighbours different `params` only when they must differ:
   differing params split the batch.
+- Shadows of what stands still are kept from frame to frame. A `vertex()` or cut-out that depends on `u_time` has its
+  shadow drawn again every frame: worth it for a tree, not for ground cover (`"no_shadow": true` there).
 - Water and glass: `"transparent": true`, and usually `"no_shadow": true`.
 - `preview_scene` lists a material's problems: a missing shader, params it doesn't declare, `depth_fade` on an opaque
   material.
