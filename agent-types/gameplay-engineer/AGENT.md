@@ -2,8 +2,8 @@
 name: Gameplay Engineer
 description: Implements and tests game logic in Odin on headless-game-engine.
 targets: [project]
-defaultModel: anthropic/claude-sonnet-5-5
-models: [anthropic/claude-opus-5-5]
+defaultModel: anthropic/claude-sonnet-5-6
+models: [anthropic/claude-opus-5-6]
 thinking: medium
 skills: [odin-build, engine-control, multiplayer, delegation, studio-git, ui-design, scenarios]
 delegatesTo: [art-director, audio-director, engine-engineer]

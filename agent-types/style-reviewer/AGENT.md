@@ -2,8 +2,8 @@
 name: Style Reviewer
 description: "Looks at new art beside the Art Style doc and says whether it fits. Started by the Review page's style check; it judges and changes nothing."
 targets: [project]
-defaultModel: anthropic/claude-sonnet-5-5
-models: [anthropic/claude-opus-5-5]
+defaultModel: anthropic/claude-sonnet-5-6
+models: [anthropic/claude-opus-5-6]
 thinking: medium
 skills: []
 studioTools: []

@@ -1369,7 +1369,7 @@ try {
 	await page.getByTestId("agent-panel").getByText("Default model").waitFor();
 	await page.getByTestId("agents-layout-graph").click();
 	await page.getByTestId("agent-node").filter({ hasText: "Chief Director" }).waitFor();
-	const allowOpus = page.getByTestId("agent-allow-model").and(page.locator("[data-model='anthropic/claude-opus-5-5']"));
+	const allowOpus = page.getByTestId("agent-allow-model").and(page.locator("[data-model='anthropic/claude-opus-5-6']"));
 	if (!(await allowOpus.isChecked())) throw new Error("a parent should be allowed to start the Gameplay Engineer on Opus by default");
 	await step("33a-agent-graph", page);
 	await allowOpus.click(); // saved through Settings, so the box changes a moment later (not `uncheck`, which expects it at once)

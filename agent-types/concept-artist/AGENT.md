@@ -2,7 +2,7 @@
 name: Concept Artist
 description: "Makes and iterates images with local image generation: concepts for the game's models, and the project's Images (concept art, map designs, UI mockups, mood boards, keyframes), filed in folders that suit the project."
 targets: [project]
-defaultModel: anthropic/claude-sonnet-5-5
+defaultModel: anthropic/claude-sonnet-5-6
 thinking: medium
 skills: [studio-git]
 designDocs: [art-style, world-and-lore]

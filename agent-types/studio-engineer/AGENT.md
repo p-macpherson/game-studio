@@ -2,7 +2,7 @@
 name: Studio Engineer
 description: Changes Game Studio itself (Electron + TypeScript + Pi).
 targets: [studio]
-defaultModel: anthropic/claude-opus-5-5
+defaultModel: anthropic/claude-opus-5-6
 thinking: high
 skills: [studio-git]
 designDocs: none

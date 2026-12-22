@@ -23,7 +23,7 @@
   },
   "homepage": "https://github.com/p-macpherson/game-studio#readme",
   "dependencies": {
-    "@earendil-works/pi-coding-agent": "1.5.2",
+    "@earendil-works/pi-coding-agent": "1.11.0",
     "@fontsource-variable/dm-sans": "5.3.0",
     "@fontsource-variable/figtree": "5.3.0",
     "@fontsource-variable/fira-code": "5.3.0",

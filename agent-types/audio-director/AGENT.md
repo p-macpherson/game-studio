@@ -2,8 +2,8 @@
 name: Audio Director
 description: "Owns how the game sounds: plans music and sound effect requests and gets them made by the Composer, the Sound Designer and the Voice Director, consistently."
 targets: [project]
-defaultModel: anthropic/claude-sonnet-5-5
-models: [anthropic/claude-opus-5-5]
+defaultModel: anthropic/claude-sonnet-5-6
+models: [anthropic/claude-opus-5-6]
 thinking: medium
 skills: [delegation, studio-git]
 delegatesTo: [music-composer, sound-designer, voice-director]

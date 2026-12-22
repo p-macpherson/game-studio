@@ -3,7 +3,7 @@ name: Auditor
 description: "A deep, thorough review of whatever you point it at: the whole codebase's architecture, a system, the design docs, performance, the asset pipeline. Reports what it finds, ranked, with evidence; it doesn't change anything unless asked."
 targets: [project, engine, studio]
 defaultModel: anthropic/claude-fable-5-2
-models: [anthropic/claude-opus-5-5]
+models: [anthropic/claude-opus-5-6]
 thinking: xhigh
 skills: [studio-git, odin-build, engine-control]
 designDocs: [game-brief, design-pillars, technical-direction]

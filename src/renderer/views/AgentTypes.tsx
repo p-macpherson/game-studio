@@ -55,7 +55,7 @@ interface ViewProps {
 	onPick(id: string): void;
 }
 
-/** "Sonnet 5.5 (or Opus 5.5)": the model it starts on and the ones a parent may choose. */
+/** "Sonnet 5.6 (or Opus 5.6)": the model it starts on and the ones a parent may choose. */
 function ModelLine({ t, models }: { t: AgentTypeInfo; models: ModelInfo[] }) {
 	return (
 		<>

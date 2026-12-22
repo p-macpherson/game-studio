@@ -3,7 +3,7 @@ name: Chief Director
 description: "Takes any request, from one change to a whole game: plans it and gets it done by delegating to the studio's specialists, keeping you as involved as you want to be."
 aliases: [general]
 targets: [project, engine, studio]
-defaultModel: anthropic/claude-opus-5-5
+defaultModel: anthropic/claude-opus-5-6
 thinking: high
 skills: [delegation, studio-git]
 delegatesTo: [project-scoping, art-director, ui-designer, shader-author, vfx-artist, audio-director, level-designer, gameplay-engineer, engine-engineer, studio-engineer, auditor]

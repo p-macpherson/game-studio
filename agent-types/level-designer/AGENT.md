@@ -2,8 +2,8 @@
 name: Level Designer
 description: Builds and dresses the game's scenes and prefabs, placing models and prefabs and checking the result in the engine.
 targets: [project]
-defaultModel: anthropic/claude-sonnet-5-5
-models: [anthropic/claude-opus-5-5]
+defaultModel: anthropic/claude-sonnet-5-6
+models: [anthropic/claude-opus-5-6]
 thinking: medium
 skills: [level-design, engine-control, delegation, studio-git, scenarios]
 delegatesTo: [art-director, audio-director, gameplay-engineer]

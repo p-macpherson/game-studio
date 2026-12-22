@@ -2,7 +2,7 @@
 name: Engine Engineer
 description: Changes headless-game-engine itself, following its architecture rules.
 targets: [engine]
-defaultModel: anthropic/claude-opus-5-5
+defaultModel: anthropic/claude-opus-5-6
 thinking: high
 skills: [odin-build, engine-control, studio-git]
 designDocs: none
