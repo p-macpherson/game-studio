@@ -42,6 +42,7 @@ void surface(inout Surface s) {
 | `noise(vec2)`, `fbm(vec2)` | Smooth value noise, 0..1 (`fbm`: four octaves) |
 | `fresnel(s, power)` | 0 facing the camera, 1 at grazing angles |
 | `depth_fade(s, metres)` | 0 where the surface meets what's behind it, 1 at that distance or more: soft shores, foam rings, fog that doesn't cut. **Transparent materials only** |
+| `sample_normal(uv)` | The material's normal map at `uv`, in tangent space (flat when it has none). Never sample `texture2` yourself: compressed normal maps hold only x and y, and this works out z |
 | `// @param <kind> <name> = <default> [min, max]` | A uniform the studio builds a control for. Kinds `float`, `vec2`, `vec3`, `vec4`, `color` (`#rrggbb`, sRGB; the shader gets linear), `texture` (an asset path; `sampler2D`). Up to 8, at most 4 textures. Names are GLSL identifiers, not starting `u_` or `gl_` |
 | `// @bounds <metres>` | How far `vertex()` can move a vertex: widens culling so a swaying tree doesn't vanish at the screen's edge |
 
@@ -61,6 +62,9 @@ A material names the shader and sets its params; anything unset uses the default
 - Water and glass: `"transparent": true`, and usually `"no_shadow": true`.
 - `preview_scene` lists a material's problems: a missing shader, params it doesn't declare, `depth_fade` on an opaque
   material.
+- Textures are compressed by the engine (its docs/making-a-game.md, "Compressed textures"). It leaves alone what clearly
+  isn't a picture, but a texture whose exact values matter (a glow, a mask the shader puts through a threshold) can still
+  show it: compare with `--raw-textures`, and list it under `"uncompressed"` in `assets/textures.json`.
 
 ## Post-processing
 Per scene, in `environment.post`; every field at zero is off. Bloom is the only one that reads light above 1.

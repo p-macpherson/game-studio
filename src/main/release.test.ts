@@ -2,10 +2,11 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { crc32, deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { notRuntime, parseReleaseConfig } from "../shared/release";
 import { createProject } from "./project";
-import { testFlags, buildRelease, inParallel, longestFirst, releaseManifest, releaseTests } from "./release";
+import { testFlags, buildRelease, imagesToKeep, inParallel, longestFirst, releaseManifest, releaseTests } from "./release";
 import { buildNote } from "./release-service";
 import { sh, tempDir } from "./test-helpers";
 
@@ -84,6 +85,31 @@ describe("releaseManifest", () => {
 		expect(m.leftOut.map((f) => f.path).sort()).toEqual(["assets/images/concept/knight.png", "assets/images/title.png"]);
 	});
 
+	it("ships the textures a material shader shows by default", () => {
+		const root = project({
+			"game/main.odin": '"scenes/main.json"',
+			"assets/scenes/main.json": '{"entities": [{"Mesh_Renderer": {"mesh": "cube", "material": {"shader": "shaders/sky.glsl"}}}]}',
+			"assets/shaders/sky.glsl": "// @param texture clouds = textures/fx/clouds.png\n// @param float speed = 1 [0, 2]\nvoid surface(inout Surface s) {}\n",
+			"assets/textures/fx/clouds.png": "png",
+			"assets/textures/fx/other.png": "png",
+		});
+		const m = releaseManifest(root, config);
+		expect(m.files.map((f) => [f.path, f.why])).toContainEqual(["assets/textures/fx/clouds.png", "used by assets/shaders/sky.glsl"]);
+		expect(m.leftOut.map((f) => f.path)).toEqual(["assets/textures/fx/other.png"]);
+	});
+
+	it("keeps the images that game code names, and the icon, beside their compressed textures", () => {
+		const root = project({
+			"game/main.odin": '"scenes/main.json"\nrl.LoadImage("textures/height.png")',
+			"assets/scenes/main.json": '{"entities": [{"Mesh_Renderer": {"mesh": "cube", "material": {"texture": "textures/wall.png"}}}]}',
+			"assets/textures/height.png": "png",
+			"assets/textures/wall.png": "png",
+			"assets/ui/icon.png": "png",
+		});
+		const withIcon = { ...config, icon: "ui/icon.png" };
+		expect(imagesToKeep(releaseManifest(root, withIcon), withIcon)).toEqual(["textures/height.png", "ui/icon.png"]);
+	});
+
 	it("follows release.json's include and exclude", () => {
 		const root = project({
 			"game/main.odin": '"sounds/a/a.ogg"',
@@ -107,6 +133,25 @@ describe("releaseManifest", () => {
 const engineRepo = resolve(process.env.GAME_STUDIO_TEST_ENGINE ?? "../headless-game-engine");
 const haveEngine = existsSync(join(engineRepo, "third_party/sysroot/debian11/.complete"));
 
+/** A square PNG with a smooth ramp of colours. */
+function smoothPng(size: number): Buffer {
+	const chunk = (kind: string, data: Buffer) => {
+		const body = Buffer.concat([Buffer.from(kind, "latin1"), data]);
+		const out = Buffer.alloc(body.length + 8);
+		out.writeUInt32BE(data.length, 0);
+		body.copy(out, 4);
+		out.writeUInt32BE(crc32(body), body.length + 4);
+		return out;
+	};
+	const head = Buffer.alloc(13);
+	head.writeUInt32BE(size, 0);
+	head.writeUInt32BE(size, 4);
+	head.set([8, 2, 0, 0, 0], 8);
+	const rows = Buffer.alloc(size * (size * 3 + 1));
+	for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) rows.set([x, y, 128], y * (size * 3 + 1) + 1 + x * 3);
+	return Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), chunk("IHDR", head), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]);
+}
+
 describe.skipIf(!haveEngine)("buildRelease", () => {
 	async function game(): Promise<string> {
 		const path = join(tempDir(), "game");
@@ -122,6 +167,11 @@ describe.skipIf(!haveEngine)("buildRelease", () => {
 		mkdirSync(join(path, "assets/sounds/beep/takes"), { recursive: true });
 		writeFileSync(join(path, "assets/sounds/beep/beep.ogg"), "not really audio");
 		writeFileSync(join(path, "assets/sounds/beep/takes/take-1.wav"), "working file");
+		// A scene with a texture large enough for the engine to compress.
+		writeFileSync(main, `${readFileSync(main, "utf8")}\nGALLERY :: "scenes/gallery.json"\n`);
+		writeFileSync(join(path, "assets/scenes/gallery.json"), JSON.stringify({ entities: [{ Name: "Wall", Mesh_Renderer: { mesh: "cube", material: { texture: "textures/wall/wall.png" } } }] }));
+		mkdirSync(join(path, "assets/textures/wall"), { recursive: true });
+		writeFileSync(join(path, "assets/textures/wall/wall.png"), smoothPng(128));
 		return path;
 	}
 
@@ -144,6 +194,14 @@ describe.skipIf(!haveEngine)("buildRelease", () => {
 		expect(existsSync(join(pkg, "assets/sounds/beep/takes"))).toBe(false);
 		expect(build.archives).toContain("builds/1.2.3/linux/ship-test-1.2.3-linux-x86_64.tar.gz");
 		expect(sh(root, "status", "--porcelain")).not.toContain("builds");
+		// Compressed textures ship in place of their images (engines since December 2026).
+		if (existsSync(join(root, "engine/tools/cook.sh"))) {
+			const assets = join(root, build.dir, "assets");
+			expect(Object.keys(JSON.parse(readFileSync(join(assets, "cooked/index.json"), "utf8")).images)).toEqual(["textures/wall/wall.png"]);
+			expect(readdirSync(join(assets, "cooked")).filter((f) => f.endsWith(".tex"))).toHaveLength(1);
+			expect(existsSync(join(assets, "textures/wall/wall.png"))).toBe(false);
+			expect(readFileSync(join(assets, "sounds/beep/beep.ogg"), "utf8")).toBe("not really audio");
+		}
 
 		// An agent re-checking one script: a partial check, recorded as one and never ok.
 		const quick = await buildRelease({ root, projectName: "Ship Test", target: "linux", engineRepo, tests: ["tests/smoke.jsonl"] });
