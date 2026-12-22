@@ -48,7 +48,10 @@ export interface AssetFocus {
 export interface ChatMessage {
 	role: "user" | "assistant" | "toolResult" | string;
 	content: string | ContentBlock[];
+	/** Ms since the epoch: when a person's message was sent, an assistant's request started, a tool's result was made. */
 	timestamp?: number;
+	/** An assistant message: how long the response took; a tool's result: how long the tool ran (absent in older records). */
+	durationMs?: number;
 	toolCallId?: string;
 	toolName?: string;
 	isError?: boolean;

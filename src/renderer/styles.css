@@ -1046,6 +1046,33 @@ a {
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
+/* When things happened and how long they took (Chat.tsx, timing.ts): quiet, and digits that don't jiggle as they count */
+.msg-time {
+	color: var(--muted);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+.msg-time.mine {
+	align-self: flex-end;
+	margin-bottom: -6px;
+}
+.msg-time-inline {
+	font-weight: 400;
+	letter-spacing: normal;
+	text-transform: none;
+	font-variant-numeric: tabular-nums;
+}
+.tool-time,
+.work-when,
+.working-now .small {
+	font-variant-numeric: tabular-nums;
+}
+.tool summary .tool-time {
+	margin-left: auto;
+	flex-shrink: 0;
+	color: var(--muted);
+}
 .tool pre {
 	margin: 0;
 	padding: 8px 10px;
