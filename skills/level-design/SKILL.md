@@ -50,6 +50,15 @@ A scene is `assets/scenes/<name>.json`; the game loads it by its path under `ass
 - Vary rotations and scales a little (yaw and 0.8-1.3) so repeated props don't look stamped.
 - Group by purpose (props around a landmark), and keep the play area readable from the game's camera.
 
+## Lights and shadows
+- The engine keeps the shadows of what stands still and draws only what moves, so a shadowed light should **stand still**
+  too. Put a lamp beside the thing that bobs or turns, not under it as a child: a light that moves redraws everything it
+  shadows, every frame.
+- `"shadows": true` only on lights whose shadows are seen: the 4 nearest point and spot lights get them.
+- Inside a building, keep a lamp from shadowing the garden: `"shadow_mask": 1` on its `Light`, `"shadow_layers": 2` on
+  the `Mesh_Renderer` of what stands outside. They are bits, and leaving either out means all, so the sun still takes
+  everything. (Engines since 23 December 2026; older ones warn about an unknown field.)
+
 ## Surfaces (textures)
 Grounds, paths and floors are usually built-in planes with a texture from `assets/textures/` (made ones have
 `<name>.png`, `_normal.png` and `_roughness.png`; `texture.json` says its `tile` in metres). Set the Mesh_Renderer's
