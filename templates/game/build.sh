@@ -19,7 +19,9 @@ cd "$ROOT"
 
 ensure_deps() {
 	[[ -f "$ENGINE_DIR/engine/engine/app.odin" ]] || { echo "engine not found at $ENGINE_DIR (run: git submodule update --init)" >&2; exit 1; }
-	for lib in libraylib.a libenet.a libbox3d.a; do
+	local libs=(libraylib.a libenet.a libbox3d.a)
+	[[ -d "$ENGINE_DIR/third_party/texcook" ]] && libs+=(libtexcook.a) # engines since December 2026
+	for lib in "${libs[@]}"; do
 		if [[ ! -f "$ENGINE_DIR/third_party/lib/$lib" ]]; then
 			echo ">> engine native libraries missing; building them once"
 			"$ENGINE_DIR/third_party/deps.sh"

@@ -109,6 +109,10 @@ export function releaseManifest(root: string, config: ReleaseConfig): ReleaseMan
 		const p = queue.shift()!;
 		for (const q of runtime) if (isCompanion(p, q)) reach(q, `goes with assets/${p}`);
 		if (p.endsWith(".json")) scan(readFileSync(join(root, "assets", p), "utf8"), `used by assets/${p}`);
+		// The textures a material shader shows unless a material says otherwise: `// @param texture foam = textures/foam.png`.
+		if (p.endsWith(".glsl")) {
+			for (const [, q] of readFileSync(join(root, "assets", p), "utf8").matchAll(/^\s*\/\/ @param\s+texture\s+\w+\s*=\s*(\S+)/gm)) if (runtime.has(q)) reach(q, `used by assets/${p}`);
+		}
 	}
 	const files: ShippedFile[] = [];
 	for (const p of [...runtime].sort()) {
@@ -138,6 +142,38 @@ export interface ReleaseTools {
 	browser?: BrowserRun;
 	/** Turns the icon PNG into an .ico for the .exe (Electron's nativeImage resizes); default: the PNG as it is. */
 	ico?: (png: Buffer) => Buffer;
+}
+
+/**
+ * The packaged game's assets: the manifest's files, with the engine's compressed textures in place of the images they
+ * replace (its tools/cook.sh; an engine from before it: the files as they are). Images the game's own code names stay
+ * too, since only the code knows how it reads them. Web builds ship the images: a smaller download, and not every device
+ * reads the compressed formats.
+ */
+async function packageAssets(root: string, manifest: ReleaseManifest, config: ReleaseConfig, pkg: string, work: string, progress: (step: string) => void): Promise<void> {
+	const cook = join(root, "engine/tools/cook.sh");
+	if (!existsSync(cook) || !manifest.files.length) {
+		for (const f of manifest.files) cpSync(join(root, f.path), join(pkg, f.path));
+		return;
+	}
+	progress("Compressing textures");
+	const plain = join(work, "plain");
+	for (const f of manifest.files) cpSync(join(root, f.path), join(plain, f.path));
+	// Which textures not to compress: the cooking reads it, the game doesn't.
+	const options = "assets/textures.json";
+	if (existsSync(join(root, options))) cpSync(join(root, options), join(plain, options));
+	const keep = join(work, "keep.txt");
+	writeFileSync(keep, `${imagesToKeep(manifest, config).join("\n")}\n`);
+	const cooked = await run(cook, [join(plain, "assets"), join(pkg, "assets"), `--keep=${keep}`], { cwd: root });
+	if (cooked.code !== 0) throw new Error(`the textures couldn't be compressed:\n${cooked.output.slice(-3000)}`);
+	rmSync(plain, { recursive: true, force: true });
+}
+
+/** The images (assets-relative) a package keeps although their textures are compressed: the ones game code names, and the icon. */
+export function imagesToKeep(manifest: ReleaseManifest, config: ReleaseConfig): string[] {
+	return manifest.files
+		.filter((f) => /\.(png|jpe?g)$/i.test(f.path) && (f.why.startsWith("game code") || f.path === `assets/${config.icon}`))
+		.map((f) => f.path.slice("assets/".length));
 }
 
 /** Builds, packages and checks a release of the project at `root` for `target`. */
@@ -264,8 +300,14 @@ async function makeRelease(opts: Parameters<typeof buildRelease>[0], config: Rel
 		}
 
 		progress("Packaging");
+		// How many files the assets are, and their size: the package's own when its textures were compressed.
+		let shipped = { files: manifest.files.length, bytes: manifest.bytes };
 		if (target !== "web") {
-			for (const f of manifest.files) cpSync(join(root, f.path), join(pkg, f.path));
+			await packageAssets(root, manifest, config, pkg, work, progress);
+			if (existsSync(join(pkg, "assets"))) {
+				const files = walk(join(pkg, "assets"), pkg);
+				shipped = { files: files.length, bytes: files.reduce((n, f) => n + statSync(join(pkg, f)).size, 0) };
+			}
 			writeFileSync(join(pkg, "README.txt"), readme(config, target, exe));
 		}
 		writeFileSync(join(pkg, "LICENSES.txt"), licences(manifest, target));
@@ -321,8 +363,7 @@ async function makeRelease(opts: Parameters<typeof buildRelease>[0], config: Rel
 			// A partial check is never the release's verdict, however it went.
 			ok: checks.every((c) => c.ok) && !tests.partial,
 			...(tests.partial ? { partial: { ran: tests.run, skipped: tests.all.filter((t) => !tests.run.includes(t)).length } } : {}),
-			files: manifest.files.length,
-			bytes: manifest.bytes,
+			...shipped,
 			builtAt: new Date().toISOString(),
 		};
 		return result;
@@ -534,6 +575,7 @@ function licences(manifest: ReleaseManifest, target: ReleaseTarget): string {
 		"  (zlib licence), miniaudio, stb and cgltf (public domain or MIT).",
 		...(target === "web" ? ["- Emscripten's runtime and C library (https://emscripten.org), MIT licence; musl libc, MIT licence."] : ["- ENet (http://enet.bespin.org), MIT licence, Copyright (c) 2002-2024 Lee Salzman."]),
 		"- box3d, MIT licence, Copyright (c) 2025 Erin Catto.",
+		...(target === "web" ? [] : ["- bc7enc (https://github.com/richgel999/bc7enc), MIT licence, Copyright (c) 2020 Richard Geldreich, Jr."]),
 		"- The Odin core library (https://odin-lang.org), BSD 3-Clause licence, Copyright (c) 2016-2026 Ginger Bill.",
 		...(music ? ["", "Music rendered with the GeneralUser GS SoundFont by S. Christian Collins (http://www.schristiancollins.com)."] : []),
 		"",
