@@ -71,6 +71,24 @@ A scene is `assets/scenes/<name>.json`; the game loads it by its path under `ass
 - Check with `{"cmd": "lod", "tint": true}` on a running game: green is the full mesh, then yellow, orange, red. `"force": 1`
   draws everything at that level, to look at it from close by.
 
+## Buildings with an inside
+A view draws all that is in front of the camera, also what is behind a wall. For a level with rooms, or a large house front with much
+behind it, say what can't be seen (engines since 24 December 2026; the engine's `docs/making-a-game.md`, "Hiding what can't be
+seen", has the rest). A small level needs none of this.
+- **Zones** are bits: outdoors 1, the hall 2, the cellar 4. Entities with `"Cull_Zone": {"size": [x, y, z], "zones": 2}` are the boxes in
+  which the camera is in that zone, several for an L-shaped room. Keep them inside the walls: a camera in no box sees everything,
+  so a gap is safe and a box that reaches too far isn't.
+- **Every opening** between two zones gets `"Cull_Portal": {"size": [width, height], "zones": 3}`, facing along its Z: doorways,
+  windows one can see through, holes in the roof. A forgotten one makes a view through it empty.
+- **What is in a zone** says so: `"zones": 2` on its `Mesh_Renderer` or `Effect`. Walls, windows and floors that show from both sides get both
+  bits (`3`). The player and whatever moves between rooms get none: without zones a thing is always drawn.
+- **A large solid thing** (a house front, a cliff) can be an `"Occluder": {"size": [x, y, z], "zones": 1}`, a box wholly inside it. A front
+  with a door is one box with the outdoor zone; the door's portal is the hole in it.
+- Hidden things still cast their shadows, so a tree outside goes on shading the floor through a window.
+- **Prove it:** from many places inside and out, pause, take a screenshot, send `{"cmd": "cull", "on": false}` and take it again: the two must be the
+  same. `{"cmd": "cull", "show": true}` draws zones green, portals blue, occluders red; `{"cmd": "cull", "entity": "Table"}`
+  says whether it is in sight, and why not.
+
 ## Surfaces (textures)
 Grounds, paths and floors are usually built-in planes with a texture from `assets/textures/` (made ones have
 `<name>.png`, `_normal.png` and `_roughness.png`; `texture.json` says its `tile` in metres). Set the Mesh_Renderer's
