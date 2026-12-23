@@ -59,6 +59,18 @@ A scene is `assets/scenes/<name>.json`; the game loads it by its path under `ass
   the `Mesh_Renderer` of what stands outside. They are bits, and leaving either out means all, so the sun still takes
   everything. (Engines since 23 December 2026; older ones warn about an unknown field.)
 
+## Simpler meshes from afar
+- A model of many thousand triangles that is seen from a distance can have simpler ones for it:
+  `"lods": [{"mesh": "models/x/x-lod1.glb", "distance": 20}, {"mesh": "models/x/x-lod2.glb", "distance": 45}]` on its
+  `Mesh_Renderer`, up to four, from near to far. The distance is in metres from the camera to the model's box, in a view of 60°.
+  Only name files that exist; a model's `model.json` lists its own under `lods`, if it has any. (Engines since 23 December 2026.)
+- **How far:** a mesh can take over where its triangles are under 2 pixels: at about 4.7 m for each centimetre that its edges are
+  typically long. An instance placed larger needs its distances larger by the same factor.
+- `"shadow_mesh"` names one mesh for its shadows, near and far. Leave it out unless the thing moves: what stands still costs
+  nothing there, and beside a lamp a mesh that is a centimetre off lets light leak along edges.
+- Check with `{"cmd": "lod", "tint": true}` on a running game: green is the full mesh, then yellow, orange, red. `"force": 1`
+  draws everything at that level, to look at it from close by.
+
 ## Surfaces (textures)
 Grounds, paths and floors are usually built-in planes with a texture from `assets/textures/` (made ones have
 `<name>.png`, `_normal.png` and `_roughness.png`; `texture.json` says its `tile` in metres). Set the Mesh_Renderer's
