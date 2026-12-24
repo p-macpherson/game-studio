@@ -34,6 +34,7 @@ pass, so colour with an intensity above 1 glows and blooms. Reference: "Effects"
 | | |
 |---|---|
 | `duration`, `loop` (effect) | How long its emitters emit (0 = forever: ambient); `loop` starts it over after `duration` |
+| `prewarm` (effect) | `true`: it is full when it starts, as if it had always been there (for effects that go on, or loop); or seconds already behind it. Needs an engine whose `making-a-game.md` has `prewarm`; older ones report an unknown field |
 | `rate`, `burst`, `delay`, `duration` | Emission: per second; a count or `[{"at": s, "count": n or [min, max]}]`; when it starts; for how long |
 | `max` | Alive at once (CPU 256 by default; GPU 16384) |
 | `shape` | `{"kind", "radius", "size", "angle", "length", "surface"}`: `point` (every way), `sphere`/`hemisphere` (outwards), `box` (up), `cone` (within `angle` of up, from a disc), `ring` (a circle on the ground, outwards), `line` (along X). `offset` moves it |
@@ -48,7 +49,7 @@ pass, so colour with an intensity above 1 glows and blooms. Reference: "Effects"
 | `soft` | Metres over which it fades where it meets the ground or a wall: smoke and dust need it (0.2-0.5) |
 | `align` | `camera` (default), `velocity` (streaks: sparks, rain; `stretch` = extra length per m/s, as a multiple of size: rain wants about 3) or `ground` (flat: ripples, scorch rings) |
 | `space` | `world` (default: particles stay where born) or `local` (they follow the entity: a torch carried) |
-| `"sim": "gpu"` | A continuous field of `max` particles on the GPU, each reborn when it dies: rain, snow, fireflies, motes over an area. No bursts, world space, at most 4 keys per curve |
+| `"sim": "gpu"` | A continuous field of `max` particles on the GPU, each reborn when it dies: rain, snow, fireflies, motes over an area. In rows of 256. It turns with its entity and takes `random_frame`. No bursts, world space, at most 4 keys per curve |
 
 Values like `life` and `speed` are a number or `[min, max]`, picked per particle. Values are seconds and metres.
 
@@ -74,14 +75,17 @@ Values like `life` and `speed` are a number or `[min, max]`, picked per particle
 
 ## Placing and playing
 - **Ambient** (fireflies by a pond, smoke from a chimney): an entity in the scene with
-  `{"Effect": {"path": "effects/<name>.json"}}` at the spot. Its emitters turn with the entity.
+  `{"Effect": {"path": "effects/<name>.json"}}` at the spot. Its emitters turn with the entity. Give it `"prewarm": true`, or
+  a waterfall starts to fall when the level loads. Then game code can also stop one that nobody sees
+  (`Effect.stopped`): it is whole again when it is started.
 - **At a moment** (a chest opening, a footstep, a victory): game code calls
   `engine.play_effect("effects/<name>.json", position)` (it frees itself when done). Say exactly where in your report.
 
 ## Budget
-CPU particles cost about 0.015 ms per thousand a frame; a burst of 100 is nothing, 20 000 alive is a lot. Above
-a few thousand alive, or for anything filling an area, use `"sim": "gpu"` (about 0.001 ms per thousand). Keep
-`max` near what's actually alive.
+CPU particles cost about 0.02 ms per thousand a frame (0.05 with `noise`); a burst of 100 is nothing, 20 000 alive is a
+lot. Above a few hundred alive for good (a fountain, motes, rain), use `"sim": "gpu"` if four keys per curve are enough: a field
+costs next to nothing, however many there are. Keep `max` near what's actually alive. What is out of the picture isn't drawn, but it is
+simulated. Within a file, put emitters with the same `blend` next to each other: they are then drawn together.
 
 ## Checking
 `preview_effect` plays the effect afresh at each `time` (simulated ahead, fixed seed) and returns frames with
