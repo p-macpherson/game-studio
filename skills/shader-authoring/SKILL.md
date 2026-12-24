@@ -86,6 +86,13 @@ Grade gently and check the game's own camera: a grade that looks good on one obj
 - Every `surface()` runs for every pixel the material covers: on a ground or a pond, keep it to a few noise calls and
   no loops longer than about 8. `vertex()` runs per vertex (cheap unless the mesh is huge).
 - Texture params cost a sample each; four is the limit.
+- **Soft and dear, over much of the picture** (light shafts, haze, a march through fog): `"half_res": "Always"` beside
+  `"transparent": true` draws it at half size, a quarter of the pixels, and scales it up by depth, so edges in front of it
+  stay sharp. `"Low_Quality"` does so only at the low quality setting: for what loses a little by it. Its own detail is half as
+  fine, so not for patterned glass, text or water seen from near, and it doesn't pay for cheap or small surfaces. The shader
+  stays as it is, but a jittered march needs more steps, and averaging over the 2×2 quad has to skip neighbours at another
+  depth. Compare both ways with `debug {"half_res": false}`. In engines since 24 December 2026: `grep -rl half_res engine/docs`
+  finds it, otherwise do without.
 - Each shader compiles the first time it's drawn (about 25 ms per kind of draw). Prefer one shader with params over
   near-copies.
 
