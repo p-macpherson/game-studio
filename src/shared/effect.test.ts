@@ -40,6 +40,18 @@ describe("parseEffect", () => {
 		]);
 	});
 
+	it("takes a prewarm in seconds, or true for an effect that goes on", () => {
+		const problems = (v: object) => parseEffect(JSON.stringify(v)).problems;
+		const steady = [{ rate: 5 }];
+		expect(problems({ prewarm: true, emitters: steady })).toEqual([]);
+		expect(problems({ prewarm: 2.5, emitters: [{ burst: 5 }] })).toEqual([]);
+		expect(problems({ prewarm: true, duration: 2, loop: true, emitters: [{ burst: 5 }] })).toEqual([]);
+		const needs = ["effect: prewarm true needs an effect that goes on (a loop, or no duration): give seconds instead"];
+		expect(problems({ prewarm: true, emitters: [{ burst: 5 }] })).toEqual(needs);
+		expect(problems({ prewarm: true, duration: 2, emitters: steady })).toEqual(needs);
+		expect(problems({ prewarm: "yes", emitters: steady })).toEqual(["effect: prewarm must be a number"]);
+	});
+
 	it("lists the textures an effect uses and summarises it", () => {
 		const { effect } = parseEffect(
 			JSON.stringify({ emitters: [{ name: "sparks", burst: 20, texture: "effects/textures/spark/spark.png" }, { name: "glow", rate: 5, texture: "effects/textures/spark/spark.png" }] }),

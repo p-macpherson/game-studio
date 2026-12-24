@@ -353,6 +353,11 @@ function EffectFields({ effect, onSet }: { effect: EffectFile; onSet(k: string, 
 			</label>
 			<Num label="duration" value={effect.duration} hint="seconds its emitters emit (0 = forever)" onSet={(v) => onSet("duration", v)} />
 			<Check label="loop" value={effect.loop} onSet={(v) => onSet("loop", v)} />
+			{typeof effect.prewarm === "number" ? (
+				<Num label="prewarm" value={effect.prewarm} hint="seconds already behind it when it starts" onSet={(v) => onSet("prewarm", v)} />
+			) : (
+				<Check label="prewarm" value={effect.prewarm} onSet={(v) => onSet("prewarm", v)} />
+			)}
 			<div className="muted small">Play it from code with engine.play_effect("{`effects/…json`}", position), or put an Effect component on an entity.</div>
 		</div>
 	);

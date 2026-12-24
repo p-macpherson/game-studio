@@ -22,6 +22,8 @@ export interface EffectFile {
 	notes?: string;
 	duration?: number;
 	loop?: boolean;
+	/** What is already behind it when it starts: true (until it is full) or seconds. Engines since phase 8 of the Improvements Plan. */
+	prewarm?: boolean | number;
 	emitters: Emitter[];
 }
 
@@ -46,10 +48,13 @@ export function parseEffect(text: string): { effect: EffectFile | null; problems
 export function validateEffect(v: Record<string, unknown>): string[] {
 	const out: string[] = [];
 	const at = (where: string, msg: string) => out.push(`${where}: ${msg}`);
-	for (const k of Object.keys(v)) if (!["notes", "duration", "loop", "emitters"].includes(k)) at("effect", `unknown field "${k}"`);
+	for (const k of Object.keys(v)) if (!["notes", "duration", "loop", "prewarm", "emitters"].includes(k)) at("effect", `unknown field "${k}"`);
 	if (v.duration !== undefined && (!isNum(v.duration) || v.duration < 0)) at("effect", "duration must be seconds (0 = forever)");
 	if (v.loop !== undefined && typeof v.loop !== "boolean") at("effect", "loop must be true or false");
 	if (v.loop === true && !(isNum(v.duration) && v.duration > 0)) at("effect", "loop needs a duration");
+	if (v.prewarm !== undefined && typeof v.prewarm !== "boolean" && !isNum(v.prewarm)) at("effect", "prewarm must be a number");
+	else if (isNum(v.prewarm) && (v.prewarm < 0 || v.prewarm > 600)) at("effect", `prewarm ${v.prewarm} is outside [0, 600]`);
+	else if (v.prewarm === true && !goesOn(v)) at("effect", "prewarm true needs an effect that goes on (a loop, or no duration): give seconds instead");
 	if (!Array.isArray(v.emitters) || v.emitters.length === 0) {
 		at("effect", "emitters must be a list of at least one emitter");
 		return out;
@@ -60,6 +65,13 @@ export function validateEffect(v: Record<string, unknown>): string[] {
 		validateEmitter(e, where, at);
 	});
 	return out;
+}
+
+/** Whether an effect is never over: it loops, or has an emitter that emits forever. */
+function goesOn(v: Record<string, unknown>): boolean {
+	const lasts = (x: unknown) => isNum(x) && x > 0;
+	if (lasts(v.duration)) return v.loop === true;
+	return Array.isArray(v.emitters) && v.emitters.some((e) => isObject(e) && !lasts(e.duration) && (e.sim === "gpu" || lasts(e.rate)));
 }
 
 function validateEmitter(e: Record<string, unknown>, where: string, at: (w: string, m: string) => void) {
